@@ -107,6 +107,18 @@ A varredura baixa o calendário semanal grátis do Forex Factory (no máximo a c
 - **IA:** recebe o calendário do ativo e só pode citar as notícias que estão nele.
 - Não há histórico de notícias para backtest: a trava é proteção de risco, não um filtro validado.
 
+### Entrar a mercado ou esperar recuo? (30/11/2026, `scripts/lab6.js`, mesmos dados MT5)
+Ordem limite depois do gatilho, em entrada − f·R (compra; + na venda), mesmo SL e TP3, resultado em R da própria operação (sinal não executado = 0):
+
+| ENTRADA | Executa | Treino por sinal | Teste por sinal |
+|---|---|---|---|
+| A mercado (regra atual) | 100% | −0,03R | **+0,14R** |
+| Limite −0,25R, 8 velas | 77% | −0,06R | +0,05R |
+| Limite −0,33R, 16 velas | 76% | −0,16R | +0,09R |
+| Limite −0,5R, 8 velas | 57% | −0,07R | −0,11R |
+
+Leitura: esperar o recuo piorou em todas as variantes, também na POSSÍVEL ENTRADA. Os sinais bons costumam seguir direto sem recuar (a ordem não executa), e os que recuam até o preço melhor são mais vezes os que acabam no stop. A entrada continua a mercado no gatilho.
+
 ### POSSÍVEL ENTRADA (30/11/2026, `scripts/lab5.js`, mesmos dados, saída TP3)
 A pedido do usuário, gatilhos com D1 e H4 a favor, em Londres/NY, que não passaram em tudo (score ou travas) viram **POSSÍVEL ENTRADA**: aviso próprio (prioridade menor no ntfy), com o motivo de não ser ENTRADA e o aviso de que não é validada. No máximo um aviso a cada 2 h por ativo/setup/direção.
 

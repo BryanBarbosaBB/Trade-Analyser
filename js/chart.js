@@ -1,7 +1,7 @@
 /* Gráfico (TradingView Lightweight Charts v4) + camada de zonas desenhada em canvas. */
 (function (MA) {
   'use strict';
-  let chart = null, rsiChart = null, candleSeries = null, overlayState = null, ro = null;
+  let chart = null, rsiChart = null, candleSeries = null, overlayState = null, ro = null, raf = null, lastView = '';
 
   const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
   const pad = (n) => String(n).padStart(2, '0');
@@ -33,6 +33,8 @@
 
   function destroy() {
     if (ro) { ro.disconnect(); ro = null; }
+    if (raf) { cancelAnimationFrame(raf); raf = null; }
+    lastView = '';
     if (chart) { chart.remove(); chart = null; }
     if (rsiChart) { rsiChart.remove(); rsiChart = null; }
     candleSeries = null; overlayState = null;
@@ -70,6 +72,20 @@
       ctx.fillText((z.type === 'demanda' ? 'Demanda ' : 'Oferta ') + (z.tf || ''), x0 + 4, Math.min(y1, y2) + 11);
     }
     ctx.restore();
+  }
+
+  /* As zonas ficam presas ao preço: a cada quadro confere se a escala de tempo ou de preço mudou (rolar, zoom,
+     arrastar o eixo de preço, autoescala, redimensionar) e redesenha só quando mudou. O gráfico não avisa
+     quando a escala de preço muda, por isso a conferência a cada quadro. */
+  function watchView() {
+    raf = null;
+    if (!chart || !candleSeries || !overlayState) return;
+    const cv = document.getElementById('overlay'), r = chart.timeScale().getVisibleLogicalRange();
+    const c = overlayState.candles, p = c.length ? c[c.length - 1].c : 1;
+    const view = [cv && cv.clientWidth, cv && cv.clientHeight, r && r.from.toFixed(2), r && r.to.toFixed(2),
+      candleSeries.priceToCoordinate(p), candleSeries.priceToCoordinate(p * 1.01), chart.priceScale('right').width()].join('|');
+    if (view !== lastView) { lastView = view; drawOverlay(); }
+    raf = requestAnimationFrame(watchView);
   }
 
   /* result: análise do ativo; tf: 'D1'|'H4'|'H1'|'M15'; plan: {entry,sl,tp1,tp2,tp3,dir} opcional. */
@@ -136,20 +152,16 @@
     rsiChart.priceScale('right').applyOptions({ minimumWidth: 70 });
     chart.priceScale('right').applyOptions({ minimumWidth: 70 });
 
-    // sincroniza zoom/rolagem e redesenha zonas
+    // sincroniza zoom/rolagem do RSI (as zonas são redesenhadas por watchView)
     let syncing = false;
     const sync = (src, dst) => src.timeScale().subscribeVisibleLogicalRangeChange((r) => {
       if (syncing || !r) return; syncing = true; dst.timeScale().setVisibleLogicalRange(r); syncing = false;
     });
     sync(chart, rsiChart); sync(rsiChart, chart);
-    chart.timeScale().subscribeVisibleLogicalRangeChange(() => requestAnimationFrame(drawOverlay));
-    chart.subscribeCrosshairMove(() => requestAnimationFrame(drawOverlay));
-    ro = new ResizeObserver(() => requestAnimationFrame(drawOverlay)); ro.observe(el);
 
     const n = c.length, show = tf === 'D1' ? 120 : 160;
     chart.timeScale().setVisibleLogicalRange({ from: n - show, to: n + 6 });
-    requestAnimationFrame(drawOverlay);
-    setTimeout(drawOverlay, 150);
+    raf = requestAnimationFrame(watchView);
   }
 
   MA.chart = { render, destroy, fmtTime };
