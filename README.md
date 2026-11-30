@@ -103,6 +103,7 @@ Leitura: nenhuma alternativa deu lucro no treino e no teste ao mesmo tempo. A va
 A varredura baixa o calendário semanal grátis do Forex Factory (no máximo a cada 3 h) e guarda as notícias de impacto alto e médio em `scan.json → calendario`.
 - **Trava:** notícia de impacto **alto** de uma moeda do ativo, de 30 min antes até 30 min depois, impede ENTRADA e POSSÍVEL ENTRADA. O motivo aparece em "Falta". Ouro, NAS100 e US30 seguem o USD.
 - **Avisos:** ENTRADA/POSSÍVEL ENTRADA com notícia forte da moeda nas próximas 4 h trazem "Atenção: notícia forte …".
+- **Aviso 30 min antes** (`scripts/noticias.js`): cada notícia de impacto alto das moedas dos ativos gera um aviso no celular 30 min antes, com os ativos afetados. Roda na espera entre varreduras (também de madrugada) e confere no próprio tópico do ntfy para não repetir.
 - **Site:** quadro "Notícias das próximas 24 h", próxima notícia forte em cada ativo, e lista de notícias no detalhe. No histórico, a coluna **Agora** mostra onde o preço está em relação à entrada do sinal, em R.
 - **IA:** recebe o calendário do ativo e só pode citar as notícias que estão nele.
 - Não há histórico de notícias para backtest: a trava é proteção de risco, não um filtro validado.
@@ -132,6 +133,6 @@ Leitura: nenhuma variante de POSSÍVEL ENTRADA (por score, por trava, por caminh
 
 ## Testes
 ```
-node --test tests/engine.test.js tests/scan.test.js   # motor + varredura automática (49 testes)
+node --test tests/engine.test.js tests/scan.test.js   # motor + varredura automática (52 testes)
 node scripts/smoke.js SUA_CHAVE XAUUSD  # análise com dados reais no terminal
 ```

@@ -2,6 +2,7 @@
    O site publica um texto curto num tópico público do ntfy; a rodada da corrente, que fica esperando o próximo horário,
    escuta esse tópico e executa o pedido com as chaves guardadas nos secrets do GitHub.
    Uso no workflow: node scripts/comandos.js <pasta-dados> <segundos>
+   Na mesma espera, manda o aviso de 30 min antes das notícias fortes (scripts/noticias.js).
 
    O tópico é público (está no código do site). Por isso só três pedidos são aceitos, nada do texto chega ao shell,
    e há limites: a cota da Twelve Data fica reservada para a varredura automática e a IA tem um teto por dia. */
@@ -147,5 +148,9 @@ if (require.main === module) {
     varre: () => roda(process.execPath, [aqui('scan.js'), dir], 12 * 60000),
     ia: (alvo) => roda(process.execPath, [aqui('ia.js'), dir, alvo], 3 * 60000),
   };
-  escuta({ dir, segundos: +seg || 0, deps }).then(() => process.exit(0)).catch((e) => { console.error('ERRO:', e.message); process.exit(1); });
+  // junto com a escuta: aviso 30 min antes de cada notícia forte (scripts/noticias.js)
+  const noticias = require('./noticias.js').avisaNoticias({ dir, segundos: +seg || 0, topic: (process.env.NTFY_TOPIC || '').trim(),
+    tg: { token: (process.env.TELEGRAM_TOKEN || '').trim(), chat: (process.env.TELEGRAM_CHAT || '').trim() } })
+    .catch((e) => console.log('Avisos de notícia:', e.message));
+  Promise.all([escuta({ dir, segundos: +seg || 0, deps }), noticias]).then(() => process.exit(0)).catch((e) => { console.error('ERRO:', e.message); process.exit(1); });
 }
