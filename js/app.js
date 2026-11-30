@@ -69,7 +69,7 @@
       }
       state.scan = scan; state.ref = ref;
       try { state.ia = novaIA(state.ia, await getJson(rawUrl(ref, 'ia.json'))); } catch (e) { /* ainda sem leitura da IA */ }
-      renderList(); renderHistory(); statusLine(); renderRank();
+      renderList(); try { renderNews(); } catch (e) { $('news-box').innerHTML = '<p class="err">Erro ao mostrar notícias: ' + esc(e.message) + '</p>'; } renderHistory(); statusLine(); renderRank();
       if (state.current && !$('v-detalhe').classList.contains('hidden')) await openAsset(state.current, true);
     } catch (e) {
       setStatus(state.scan ? 'Não foi possível atualizar (' + e.message + '). Mostrando os dados anteriores.' : '');
@@ -234,7 +234,8 @@
       return '<div class="row" data-asset="' + esc(r.name) + '">' +
         '<div class="c-name"><div class="name">' + esc(r.name) + '</div><div class="price">' + fmt(r.price, r.digits) + (r.proxy ? ' <small title="' + esc(proxyInfo(r.name)) + '">' + (fatorDe(r.name) ? 'estimado' : esc(r.td)) + '</small>' : '') + '</div></div>' +
         '<div class="c-arrows arrows">' + ['D1', 'H4', 'H1', 'M15'].map((k) => arrow(r.bias[k])).join('') + '</div>' +
-        '<div class="c-setup setup-txt">' + setup + (e ? '<small class="err">' + esc(e) + '</small>' : '') + '</div>' +
+        '<div class="c-setup setup-txt">' + setup + (r.news ? '<small class="' + (r.news.block ? 'err' : 'warn-txt') + '">📰 ' + (r.news.block ? 'Notícia forte agora (sem ENTRADA): ' : 'Próxima notícia forte: ') + esc(r.news.texto) + '</small>' : '') +
+          (e ? '<small class="err">' + esc(e) + '</small>' : '') + '</div>' +
         '<div class="c-score score">' + r.score + '<span class="bar"><i style="width:' + r.score + '%"></i></span></div>' +
         '<div class="c-status">' + badge(r.status) + (b && b.asia ? ' <small class="warn-txt">Ásia</small>' : '') + '</div>' +
         '<div class="c-time time">' + MA.chart.fmtTime(r.updated + MA.data.TF_SEC.M15) + (r.stale ? ' <span class="err">(antigo)</span>' : '') + '</div></div>';
@@ -250,14 +251,41 @@
       '. Pode diferir alguns pontos da corretora. Fora do pregão americano (por volta de 11:30–18:00 de Brasília) o ' + a.td + ' não negocia e o preço fica parado.';
   }
 
+  /* Calendário econômico das próximas 24 h (alto e médio impacto) das moedas dos ativos acompanhados. */
+  function renderNews() {
+    const cal = state.scan && state.scan.calendario, box = $('news-box');
+    if (!cal || !MA.news) { box.innerHTML = '<h2>Notícias (calendário econômico)</h2><p class="muted">Calendário ainda não carregado: aparece depois da próxima varredura.</p>'; return; }
+    const now = Date.now() / 1000, A = MA.news.ANTES, D = MA.news.DEPOIS;
+    const ativos = settings.assets.filter((a) => a.enabled);
+    const ev = cal.eventos.filter((e) => e[0] > now - D && e[0] <= now + 86400)
+      .map((e) => ({ e, afeta: ativos.filter((a) => MA.news.currencies(a).includes(e[1])).map((a) => a.name) }))
+      .filter((x) => x.afeta.length);
+    box.innerHTML = '<h2>Notícias das próximas 24 h</h2>' + (ev.length
+      ? '<div class="hist-wrap"><table><tr><th>Horário</th><th>Moeda</th><th>Impacto</th><th>Evento</th><th>Ativos</th></tr>' + ev.map(({ e, afeta }) => {
+        const trava = e[2] === 'H' && e[0] >= now - D && e[0] <= now + A;
+        return '<tr' + (trava ? ' class="news-now"' : '') + '><td>' + esc(MA.news.fmtBR(e[0], now)) + '</td><td><b>' + esc(e[1]) + '</b></td><td class="' + (e[2] === 'H' ? 'down' : 'warn-txt') + '">' +
+          (e[2] === 'H' ? 'alto' : 'médio') + '</td><td>' + esc(e[3]) + (trava ? ' <b class="down">· travando ENTRADA</b>' : '') + '</td><td><small>' + esc(afeta.join(', ')) + '</small></td></tr>';
+      }).join('') + '</table></div>'
+      : '<p class="muted">Nenhuma notícia de impacto alto ou médio nas próximas 24 h para as moedas acompanhadas.</p>') +
+      '<p class="muted">Horários de Brasília (calendário do Forex Factory, atualizado a cada 3 h). Notícia de impacto <b class="down">alto</b> trava ENTRADA e POSSÍVEL ENTRADA dos ativos daquela moeda de 30 min antes até 30 min depois: o preço costuma saltar e bater o stop. Ouro, NAS100 e US30 seguem as notícias do USD. Essa trava não tem backtest (não há histórico de notícias), é proteção de risco.</p>';
+  }
+
+  /* Onde o preço está hoje em relação ao sinal, em R (1R = distância entrada→SL). Só para sinais das últimas 24 h. */
+  function agoraR(x) {
+    const a = state.scan && (state.scan.assets || []).find((y) => y.name === x.asset);
+    if (!a || a.price == null || !x.sl || x.entry === x.sl || state.scan.t - x.t > 86400) return '';
+    const v = (x.dir === 'compra' ? 1 : -1) * (a.price - x.entry) / Math.abs(x.entry - x.sl);
+    return '<span class="' + (v >= 0 ? 'up' : 'down') + '" title="preço da última varredura: ' + fmt(a.price, x.digits) + '">' + (v >= 0 ? '+' : '') + v.toFixed(1) + 'R</span>';
+  }
+
   function renderHistory() {
     const h = (state.scan && state.scan.history) || [];
     $('history').innerHTML = '<h2>Sinais de ENTRADA e POSSÍVEL ENTRADA (histórico)</h2>' + (h.length
-      ? '<div class="hist-wrap"><table><tr><th>Quando</th><th>Ativo</th><th>Direção</th><th>Setup</th><th class="num">Score</th><th>Entrada</th><th>SL</th><th>TP1</th><th>TP3</th></tr>' +
+      ? '<div class="hist-wrap"><table><tr><th>Quando</th><th>Ativo</th><th>Direção</th><th>Setup</th><th class="num">Score</th><th>Entrada</th><th>SL</th><th>TP1</th><th>TP3</th><th title="Onde o preço está agora em relação à entrada do sinal (1R = distância até o SL). Sinais das últimas 24 h.">Agora</th></tr>' +
         h.map((x) => '<tr class="hist-row" data-asset="' + esc(x.asset) + '"><td>' + when(x.t) + '</td><td><b>' + esc(x.asset) + '</b>' + (x.asia ? ' <small class="warn-txt">Ásia</small>' : '') + (x.possivel ? ' <small class="possible" title="' + esc('Não era ENTRADA: ' + (x.motivo || []).join('; ')) + '">possível</small>' : '') + '</td><td class="' + (x.dir === 'compra' ? 'up' : 'down') + '">' + esc(x.dir) +
           '</td><td>' + esc(x.setup) + '</td><td class="num">' + x.score + '</td><td>' + fmt(x.entry, x.digits) + '</td><td class="down">' + fmt(x.sl, x.digits) +
-          '</td><td class="up">' + fmt(x.tp1, x.digits) + '</td><td class="up">' + fmt(x.tp3, x.digits) + '</td></tr>').join('') + '</table></div>' +
-        '<p class="muted">Marcados <span class="possible">possível</span> = POSSÍVEL ENTRADA (' + POSSIVEL_TXT + '); toque no ativo para ver o que faltou. Cada sinal gera uma notificação no celular (app ntfy). O mesmo ativo/setup/direção não repete enquanto o sinal continua ativo; se ele sumir e voltar, avisa de novo. Sinais marcados <span class="warn-txt">Ásia</span> (noite) <b>não foram validados</b> no backtest: perderam no treino (−0,20R por trade).</p>'
+          '</td><td class="up">' + fmt(x.tp1, x.digits) + '</td><td class="up">' + fmt(x.tp3, x.digits) + '</td><td class="num">' + agoraR(x) + '</td></tr>').join('') + '</table></div>' +
+        '<p class="muted">Marcados <span class="possible">possível</span> = POSSÍVEL ENTRADA (' + POSSIVEL_TXT + '); toque no ativo para ver o que faltou. <b>Agora</b> = onde o preço está em relação à entrada (−1R = no stop, +1R = no TP1); entrar atrasado muda a conta do risco. Cada sinal gera uma notificação no celular (app ntfy). O mesmo ativo/setup/direção não repete enquanto o sinal continua ativo; se ele sumir e voltar, avisa de novo. Sinais marcados <span class="warn-txt">Ásia</span> (noite) <b>não foram validados</b> no backtest: perderam no treino (−0,20R por trade).</p>'
       : '<p class="muted">Nenhum sinal de ENTRADA ainda. Quando aparecer, ele fica guardado aqui e chega no celular.</p>');
   }
 
@@ -278,6 +306,7 @@
     data.H4 = MA.data.resample(data.H1, MA.data.TF_SEC.H4, MA.data.TF_SEC.H1, now);
     // NAS100/US30: mesma conversão ETF -> índice da varredura (varredura antiga, sem proporção salva, fica no ETF)
     const f = state.scan.fator, conv = f && MA.data.toIndex ? MA.data.toIndex(assetBy(name), data, (f[name] || {}).k) : { asset: assetBy(name), data, k: 1 };
+    settings.news = state.scan.calendario && state.scan.calendario.eventos; // mesma trava de notícia da varredura
     const r = MA.setups.analyzeAsset(conv.asset, conv.data, settings, now);
     r.conv = conv.asset; r.k = conv.k;
     state.full[name] = r;
@@ -300,6 +329,14 @@
     state.current = null;
     history.replaceState(null, '', location.pathname + location.search);
     show('painel'); renderList();
+  }
+
+  function newsHtml(r) {
+    if (!r.news) return '<h3>Notícias</h3><p class="muted">Calendário econômico indisponível nesta varredura.</p>';
+    const p = r.news.proximas;
+    return '<h3>Notícias ' + esc(r.news.moedas.join('/')) + ' (próximas 24 h, Brasília)</h3>' + (p.length
+      ? '<ul class="tight">' + p.map((e) => '<li class="' + (e.impacto === 'alto' ? 'down' : '') + '">' + esc(e.hora + ' · ' + e.moeda + ' · ' + e.titulo + ' (impacto ' + e.impacto + ')') + '</li>').join('') + '</ul>'
+      : '<p class="muted">Nenhuma notícia de impacto alto ou médio.</p>');
   }
 
   function renderDetail() {
@@ -337,6 +374,7 @@
         '<h3>Score ' + b.score + '/100</h3><div class="kv">' + Object.entries(b.breakdown).map(([k, v]) => '<span>' + (LABELS[k] || k) + '</span><span>' + v + ' / ' + MAXP[k] + '</span>').join('') + '</div>' +
         '<h3>Confirmações</h3><ul class="tight">' + b.confirmations.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>' +
         (b.warnings.length ? '<h3>Atenção</h3><ul class="tight">' + b.warnings.map((x) => '<li class="down">' + esc(x) + '</li>').join('') + '</ul>' : '') +
+        newsHtml(r) +
         (r.candidates.length > 1 ? '<h3>Outros setups</h3><ul class="tight">' + r.candidates.slice(1).map((c) => '<li>' + esc(c.name) + ' — ' + c.dir + ' · score ' + c.score + ' · ' + c.status + '</li>').join('') + '</ul>' : '');
     } else {
       $('c-setup').innerHTML = '<h2>Sem setup</h2><p class="muted">Nenhuma área de pullback ou rompimento relevante perto do preço. Use a calculadora abaixo se tiver uma entrada própria.</p>';

@@ -4,7 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 globalThis.localStorage = { getItem: () => null, setItem: () => {} };
-for (const f of ['config', 'indicators', 'data', 'analysis', 'risk', 'setups', 'ai']) require('../js/' + f + '.js');
+for (const f of ['config', 'indicators', 'data', 'analysis', 'risk', 'news', 'setups', 'ai']) require('../js/' + f + '.js');
 const MA = globalThis.MA;
 const readJson = (f, d) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return d; } };
 
@@ -12,7 +12,8 @@ async function runIA({ dir, alvo, key, now = Math.floor(Date.now() / 1000) }) {
   if (!key) throw new Error('Falta o secret GEMINI_KEY no GitHub.');
   const scan = readJson(path.join(dir, 'scan.json'), null);
   if (!scan) throw new Error('Ainda não há varredura salva.');
-  const settings = Object.assign(structuredClone(MA.DEFAULT_SETTINGS), { asiaSignals: true, geminiKey: key });
+  const settings = Object.assign(structuredClone(MA.DEFAULT_SETTINGS), { asiaSignals: true, geminiKey: key,
+    news: scan.calendario && scan.calendario.eventos }); // a IA recebe o calendário econômico do ativo
   const analisa = (name) => {
     const v = readJson(path.join(dir, 'velas', name + '.json'), null);
     if (!v) throw new Error('Sem velas salvas para ' + name);

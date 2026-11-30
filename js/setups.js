@@ -221,13 +221,16 @@
     if (!session.good && !asia) blocks.push('fora das sessões de Londres/Nova York (' + session.label + ')');
     if (plan.rrNext < 1) blocks.push('o próximo nível contrário está a só ' + plan.rrNext.toFixed(2) + 'R (o risco é maior que o caminho livre)');
     if (strong.length) blocks.push((setup.dir === 'venda' ? 'suporte' : 'resistência') + ' forte (' + strong[0].desc + ') a ' + strong[0].r.toFixed(2) + 'R da entrada');
+    // calendário econômico (js/news.js): notícia de alto impacto da moeda do ativo de 30 min antes até 30 min depois
+    const newsBlock = ctx.news && ctx.news.block;
+    if (newsBlock) blocks.push(newsBlock.texto + ' (sem ENTRADA de 30 min antes até 30 min depois)');
     let status = 'SEM SETUP';
     // na Ásia a sessão vale como se fosse Londres/NY para o score mínimo (igual ao teste do backtest)
     const entryScore = asia ? score + 10 - ses.pts : score;
     if (setup.triggered && entryScore >= sc.entryMin && !blocks.length) status = 'ENTRADA';
     // POSSÍVEL ENTRADA (escolha do usuário, 30/11/2026): gatilho com D1 e H4 a favor, em Londres/NY (não na Ásia), mas faltou
     // score ou alguma trava. NÃO validada: no histórico MT5 (3,5 anos, 12 ativos, TP3) perdeu ~0,1R por trade (scripts/lab5.js).
-    else if (setup.triggered && setup.align.pts >= 30 && session.good) status = 'POSSÍVEL ENTRADA';
+    else if (setup.triggered && setup.align.pts >= 30 && session.good && !newsBlock) status = 'POSSÍVEL ENTRADA';
     else if (score >= sc.watchMin || setup.area.distAtr <= 1.5) status = 'OBSERVAR';
     if (setup.align.pts === 0 && status !== 'SEM SETUP' && score < sc.watchMin) status = 'SEM SETUP';
     const size = MA.risk.positionSize({ entry: plan.entry, sl: plan.sl, pip: asset.pip, pipValue: asset.pipValue, accountSize: settings.accountSize, riskPct: settings.riskPct });
@@ -259,7 +262,8 @@
 
   /* Igual a analyzeAsset, mas recebe as análises por timeframe já prontas (o backtest reaproveita H1/H4/D1). */
   function analyzeFromTF(asset, tf, data, settings, nowSec) {
-    const ctx = { tf, price: tf.M15.price, period: MA.an.periodLevels(data.D1, nowSec), session: MA.an.sessions(nowSec) };
+    const news = MA.news && settings.news ? MA.news.forAsset(settings.news, asset, nowSec) : null;
+    const ctx = { tf, price: tf.M15.price, period: MA.an.periodLevels(data.D1, nowSec), session: MA.an.sessions(nowSec), news };
     const candidates = [];
     for (const dir of ['compra', 'venda']) {
       for (const fn of [setupPullback, setupBreakout]) {
@@ -276,7 +280,7 @@
       rsi: { H1: lastValid(tf.H1.ind.rsi), M15: lastValid(tf.M15.ind.rsi) },
       atr: { H1: tf.H1.atr, M15: tf.M15.atr },
       divergence: { H1: tf.H1.divergence, H4: tf.H4.divergence },
-      session: ctx.session, period: ctx.period, tf, best, candidates,
+      session: ctx.session, period: ctx.period, tf, best, candidates, news,
       status: best ? best.status : 'SEM SETUP', score: best ? best.score : 0,
     };
   }
@@ -296,12 +300,22 @@
 
   const round = (x, d) => (x == null || !Number.isFinite(x) ? null : +x.toFixed(d));
 
+  /* Notícia para a lista: a que trava agora ou a próxima de alto impacto nas próximas 24 h. */
+  function newsSummary(r) {
+    const n = r.news;
+    if (!n) return null;
+    if (n.block) return { block: true, texto: n.block.moeda + ' ' + n.block.titulo + ' ' + MA.news.fmtBR(n.block.t, n.agora) };
+    const p = n.proximas.find((e) => e.impacto === 'alto' && e.t > n.agora);
+    return p ? { block: false, t: p.t, texto: p.moeda + ' ' + p.titulo + ' ' + p.hora } : null;
+  }
+
   /* Resumo de um ativo para a lista do painel (o detalhe completo o site recalcula com as velas). */
   function summarize(asset, r) {
     const b = r.best, d = r.digits;
     return {
       name: asset.name, td: asset.td, proxy: asset.proxy || null, price: round(r.price, d), digits: d,
       score: r.score, status: r.status, updated: r.updated, session: r.session.label,
+      news: newsSummary(r),
       bias: Object.fromEntries(['D1', 'H4', 'H1', 'M15'].map((k) => [k, r.bias[k].dir])),
       best: b ? {
         name: b.name, dir: b.dir, status: b.status, score: b.score, triggered: b.triggered, distAtr: round(b.area.distAtr, 2), asia: !!b.asia, missing: b.missing,

@@ -22,6 +22,12 @@
       divergencia_rsi: r.divergence,
       maxmin: Object.fromEntries(Object.entries(r.period).map(([k, v]) => [k, round(v, d)])),
       niveis_H1: lv(r.tf.H1.levels), zonas_H1: zn(r.tf.H1.zones), niveis_H4: lv(r.tf.H4.levels),
+      // calendário econômico (Forex Factory) das moedas do ativo, próximas 24 h, horários de Brasília
+      noticias: r.news ? {
+        moedas: r.news.moedas,
+        trava_agora: r.news.block ? r.news.block.texto : null,
+        proximas_24h: r.news.proximas.map((e) => ({ moeda: e.moeda, impacto: e.impacto, evento: e.titulo, hora_brasilia: e.hora })),
+      } : 'calendário econômico indisponível',
       setup: b ? {
         nome: b.name, direcao: b.dir, status: b.status, score: b.score, componentes_score: b.breakdown,
         gatilho_confirmado: b.triggered, distancia_da_area_em_ATR: round(b.area.distAtr, 2),
@@ -36,7 +42,8 @@
     'Você é um analista técnico que explica a leitura de um motor de análise para um trader de day trade.',
     'Responda em português do Brasil, linguagem simples e direta.',
     'Use SOMENTE os números fornecidos no JSON. NÃO crie preços, níveis, entradas, SL ou TP novos.',
-    'Se faltar informação, diga que falta. Não invente notícias; apenas lembre de checar o calendário econômico se relevante.',
+    'Se faltar informação, diga que falta.',
+    'Notícias: use SOMENTE o calendário econômico em "noticias" (eventos e horários de Brasília). Se houver notícia de impacto alto nas próximas horas, cite o evento e o horário nos riscos e diga que o preço pode saltar e bater o stop. Não invente notícias, fatos ou resultados que não estejam ali, e não preveja o resultado da notícia.',
     'Isto é apoio ao estudo, não recomendação de investimento.',
   ].join('\n');
 
@@ -114,7 +121,7 @@
   function rank(results, settings) {
     const list = results.filter((r) => r.score >= settings.score.watchMin).map((r) => {
       const p = payload(r);
-      return { ativo: p.ativo, tendencia: p.tendencia, setup: p.setup };
+      return { ativo: p.ativo, tendencia: p.tendencia, setup: p.setup, noticias: p.noticias };
     });
     if (!list.length) return Promise.resolve({ ranking: [], comentario_geral: 'Nenhum ativo com score ≥ ' + settings.score.watchMin + ' para ranquear.' });
     return call(rankingPrompt(list), settings);

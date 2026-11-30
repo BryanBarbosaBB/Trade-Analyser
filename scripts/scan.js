@@ -11,7 +11,7 @@ const fs = require('fs');
 const path = require('path');
 
 globalThis.localStorage = { getItem: () => null, setItem: () => {} };
-for (const f of ['config', 'indicators', 'data', 'analysis', 'risk', 'setups']) require('../js/' + f + '.js');
+for (const f of ['config', 'indicators', 'data', 'analysis', 'risk', 'news', 'setups']) require('../js/' + f + '.js');
 const MA = globalThis.MA;
 
 const INTERVAL = { M15: '15min', H1: '1h', D1: '1day' };
@@ -107,6 +107,29 @@ async function fatores(fetchFn, assets, prev, now, log) {
   return out;
 }
 
+/* Calendário econômico (js/news.js): feed semanal grátis do Forex Factory, no máximo a cada 3 h (o site deles limita
+   consultas frequentes). Se falhar, fica com o anterior e tenta de novo na próxima rodada. */
+const FF = 'https://nfs.faireconomy.media/ff_calendar_thisweek.json';
+const CAL_IDADE = 3 * 3600;
+async function calendario(fetchFn, prev, now, log) {
+  if (prev && prev.eventos && now - prev.t < CAL_IDADE) return prev;
+  try {
+    const res = await fetchFn(FF, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(15000) });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const eventos = MA.news.parseFF(await res.json());
+    if (!eventos.length) throw new Error('calendário vazio');
+    return { t: now, fonte: 'Forex Factory', eventos };
+  } catch (e) {
+    log('Calendário econômico não atualizado:', e.message);
+    return prev && prev.eventos ? prev : null;
+  }
+}
+/* Linha do aviso: notícia forte da moeda do ativo nas próximas 4 h. */
+function noticiaLinha(r, now) {
+  const p = r.news && r.news.proximas.find((e) => e.impacto === 'alto' && e.t > now && e.t - now < 4 * 3600);
+  return p ? 'Atenção: notícia forte ' + p.moeda + ' (' + p.titulo + ') às ' + p.hora + ', em ' + Math.round((p.t - now) / 60) + ' min.' : null;
+}
+
 const { summarize } = MA.setups;
 const { slotsPassados } = require('./agenda.js');
 
@@ -133,7 +156,9 @@ async function runScan({ dir, key, topic, tg, fetchFn = fetch, now = Math.floor(
     t: now, source: 'Twelve Data', assets: [], errors: {}, requests: 0,
     history: prev.history || [], alerted: Object.assign({}, prev.alerted), ultimoP: {},
     fator: await fatores(fetchFn, assets, prev.fator, now, log),
+    calendario: await calendario(fetchFn, prev.calendario, now, log),
   };
+  settings.news = out.calendario && out.calendario.eventos; // trava de notícia forte (js/news.js)
   /* Controle de alertas ("rearmar"): o mesmo ativo/setup/direção fica em silêncio só enquanto continua ENTRADA.
      Se numa varredura ele deixa de ser ENTRADA, o aviso rearma e o próximo gatilho notifica de novo. */
   const active = new Set(), analyzed = new Set();
@@ -182,6 +207,7 @@ async function runScan({ dir, key, topic, tg, fetchFn = fetch, now = Math.floor(
           const msg = [b.dir.toUpperCase() + ' ' + asset.name + ' @ ' + fx(b.entry) + (asset.proxy ? ' (estimado pelo ' + asset.td + ')' : ''),
             'SL ' + fx(b.sl) + ' | TP1 ' + fx(b.tp1) + ' | TP3 ' + fx(b.tp3), b.name,
             ...(pos ? ['Não é ENTRADA: ' + b.missing.join('; ') + '.', 'Não validada: no histórico perdeu em média 0,1R por operação.'] : []),
+            ...(noticiaLinha(r, now) ? [noticiaLinha(r, now)] : []),
             'Sinal das ' + horaBR(now) + ' (Brasília), vela M15 fechada às ' + horaBR(s.updated + TF_SEC.M15).slice(-5)].join('\n');
           const sent = await notify(fetchFn, topic, title, msg, SITE + '#' + asset.name, pos ? 4 : 5);
           const sentTg = await telegram(fetchFn, tg, title + '\n' + msg + '\n' + SITE + '#' + asset.name);
@@ -208,7 +234,7 @@ async function runScan({ dir, key, topic, tg, fetchFn = fetch, now = Math.floor(
   return out;
 }
 
-module.exports = { runScan, fatores, telegram, horaBR, needsFetch, marketOpen, summarize, scanOrder };
+module.exports = { runScan, fatores, calendario, telegram, horaBR, needsFetch, marketOpen, summarize, scanOrder };
 
 if (require.main === module) {
   const dir = process.argv[2] || 'dados';

@@ -38,6 +38,7 @@ function fakeFetch(log, now) {
   return async (url, opts) => {
     if (url.startsWith('https://ntfy.sh')) { log.ntfy.push(JSON.parse(opts.body)); return { ok: true }; }
     if (url.startsWith('https://api.telegram.org/')) { (log.tg = log.tg || []).push({ url, ...JSON.parse(opts.body) }); return { ok: true }; }
+    if (url.includes('faireconomy.media')) { log.ffCalls = (log.ffCalls || 0) + 1; return { ok: true, json: async () => log.ff || [] }; }
     if (url.includes('finance.yahoo.com')) { (log.yahoo = log.yahoo || []).push(url); return { json: async () => fakeYahoo(url, now) }; }
     const q = new URL(url).searchParams;
     log.td.push(q.get('symbol') + ' ' + q.get('interval'));
@@ -184,6 +185,70 @@ test('motor: POSSÍVEL ENTRADA = gatilho com D1/H4 a favor na sessão que não p
     }
   }
   console.log('POSSÍVEL ENTRADA nos dados sintéticos:', seen);
+});
+
+/* Evento no formato do feed do Forex Factory, `min` minutos depois de NOW. */
+const ffEv = (min, country, impact, title) => ({ title, country, impact, date: new Date((NOW + min * 60) * 1000).toISOString().replace('.000Z', '+00:00'), forecast: '', previous: '' });
+
+test('notícias: moedas de cada ativo, leitura do feed e janela de 30 min', () => {
+  const by = (n) => MA.DEFAULT_ASSETS.find((a) => a.name === n);
+  assert.deepEqual(MA.news.currencies(by('EURUSD')), ['EUR', 'USD']);
+  assert.deepEqual(MA.news.currencies(by('GBPJPY')), ['GBP', 'JPY']);
+  for (const n of ['XAUUSD', 'NAS100', 'US30']) assert.deepEqual(MA.news.currencies(by(n)), ['USD']);
+  const ev = MA.news.parseFF([ffEv(20, 'USD', 'High', 'CPI m/m'), ffEv(-50, 'EUR', 'High', 'ECB'), ffEv(5, 'JPY', 'Low', 'x'), ffEv(120, 'GBP', 'Medium', 'PMI')]);
+  assert.equal(ev.length, 3, 'impacto baixo fica de fora');
+  const eu = MA.news.forAsset(ev, by('EURUSD'), NOW);
+  assert.ok(eu.block && eu.block.moeda === 'USD' && /CPI m\/m às .*em 20 min/.test(eu.block.texto));
+  assert.equal(MA.news.forAsset(ev, by('GBPJPY'), NOW).block, null, 'GBP só médio impacto: não trava');
+  assert.equal(MA.news.forAsset(ev, by('EURUSD'), NOW + 3600).block, null, '40 min depois da notícia já não trava');
+  assert.equal(MA.news.forAsset([], by('EURUSD'), NOW), null);
+});
+
+test('motor: notícia forte trava ENTRADA e POSSÍVEL ENTRADA (e o motivo aparece no que falta)', () => {
+  const s = structuredClone(MA.DEFAULT_SETTINGS);
+
+  for (const a of MA.DEFAULT_ASSETS.filter((x) => x.enabled)) for (let k = 0; k < 6; k++) {
+    const now = NOW + k * 86400 * 7, mk = (iv, n) => MA.data.parse(fakeSeries(a.td + k, iv, n, now), { '15min': 'M15', '1h': 'H1', '1day': 'D1' }[iv], now);
+    const data = { M15: mk('15min', 500), H1: mk('1h', 1200), D1: mk('1day', 400) };
+    data.H4 = MA.data.resample(data.H1, MA.data.TF_SEC.H4, MA.data.TF_SEC.H1, now);
+    const moeda = MA.news.currencies(a)[0];
+    let r0, r1;
+    try {
+      r0 = MA.setups.analyzeAsset(a, data, Object.assign({}, s, { news: null }), now);
+      r1 = MA.setups.analyzeAsset(a, data, Object.assign({}, s, { news: [[now + 600, moeda, 'H', 'Teste']] }), now);
+    } catch (e) { continue; }
+    assert.ok(r1.news.block);
+    for (const c of r1.candidates) {
+      assert.ok(c.status !== 'ENTRADA' && c.status !== 'POSSÍVEL ENTRADA', a.name);
+      assert.ok(c.missing.some((m) => m.startsWith('notícia forte: ' + moeda + ' Teste')), a.name);
+    }
+    const r2 = MA.setups.analyzeAsset(a, data, Object.assign({}, s, { news: [[now + 3 * 3600, moeda, 'H', 'Teste']] }), now);
+    assert.deepEqual(r2.candidates.map((c) => c.status), r0.candidates.map((c) => c.status), 'notícia daqui a 3 h não muda o status');
+  }
+});
+
+test('varredura: guarda o calendário (no máximo a cada 3 h) e o aviso cita notícia forte próxima', async () => {
+  const dir = tmp(), log = { td: [], ntfy: [], ff: [ffEv(150, 'USD', 'High', 'Non-Farm Employment Change'), ffEv(60, 'JPY', 'Medium', 'BOJ')] };
+  const real = MA.setups.analyzeAsset;
+  MA.setups.analyzeAsset = (asset, data, s, now) => {
+    const r = real(asset, data, s, now);
+    if (asset.name === 'EURUSD' && r.best) { r.best.status = 'ENTRADA'; r.status = 'ENTRADA'; r.best.missing = []; }
+    return r;
+  };
+  try {
+    const a = await runScan({ dir, key: 'k', topic: 't', fetchFn: fakeFetch(log, NOW), now: NOW, throttle: noThrottle, log: quiet });
+    assert.equal(log.ffCalls, 1);
+    assert.equal(a.calendario.eventos.length, 2);
+    const eu = a.assets.find((x) => x.name === 'EURUSD');
+    assert.equal(eu.news.block, false); assert.match(eu.news.texto, /^USD Non-Farm/);
+    const msg = log.ntfy.find((n) => /EURUSD/.test(n.title)).message;
+    assert.match(msg, /Atenção: notícia forte USD \(Non-Farm Employment Change\) às .*, em 150 min\./);
+    await runScan({ dir, key: 'k', topic: 't', fetchFn: fakeFetch(log, NOW + 1800), now: NOW + 1800, throttle: noThrottle, log: quiet });
+    assert.equal(log.ffCalls, 1, 'menos de 3 h: não baixa de novo');
+    log.ff = 'quebrado';
+    const c = await runScan({ dir, key: 'k', topic: 't', fetchFn: fakeFetch(log, NOW + 4 * 3600), now: NOW + 4 * 3600, throttle: noThrottle, log: quiet });
+    assert.equal(log.ffCalls, 2); assert.equal(c.calendario.t, NOW, 'falhou: fica com o anterior');
+  } finally { MA.setups.analyzeAsset = real; }
 });
 
 test('ETFs só gastam consulta no pregão americano', () => {

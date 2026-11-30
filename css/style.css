@@ -58,6 +58,7 @@ label input, label select { margin-top: 4px; color: var(--text); }
 .b-ENTRADA { background: var(--up); color: #fff; }
 .b-POSSIVEL { background: #1e88e5; color: #fff; }
 .possible { color: #1e88e5; }
+.news-now td { background: rgba(229, 57, 53, 0.12); }
 .b-OBSERVAR { background: var(--warn); color: #1b1b1b; }
 .b-SEM { background: var(--panel2); color: var(--muted); border: 1px solid var(--line); }
 .b-ERRO { background: transparent; color: var(--down); border: 1px solid var(--down); }

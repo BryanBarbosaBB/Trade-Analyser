@@ -1,6 +1,6 @@
 /* Teste ponta a ponta com IA: TD_KEY=... GEMINI_KEY=... node scripts/ai-test.js XAUUSD */
 globalThis.localStorage = { getItem: () => null, setItem: () => {} };
-for (const f of ['config', 'indicators', 'data', 'analysis', 'risk', 'setups', 'ai']) require('../js/' + f + '.js');
+for (const f of ['config', 'indicators', 'data', 'analysis', 'risk', 'news', 'setups', 'ai']) require('../js/' + f + '.js');
 const MA = globalThis.MA;
 (async () => {
   const s = structuredClone(MA.DEFAULT_SETTINGS);
