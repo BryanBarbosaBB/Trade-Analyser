@@ -18,7 +18,8 @@
   const assetBy = (name) => settings.assets.find((a) => a.name === name);
   const fmt = (x, d) => (x == null || Number.isNaN(x) ? '—' : Number(x).toFixed(d));
   const arrow = (dir) => dir === 'alta' ? '<span class="up" title="alta">▲</span>' : dir === 'baixa' ? '<span class="down" title="baixa">▼</span>' : '<span class="neutral" title="neutro">▬</span>';
-  const badge = (st) => '<span class="badge b-' + (st === 'SEM SETUP' ? 'SEM' : st) + '">' + esc(st) + '</span>';
+  const badge = (st) => '<span class="badge b-' + ({ 'SEM SETUP': 'SEM', 'POSSÍVEL ENTRADA': 'POSSIVEL' }[st] || st) + '">' + esc(st) + '</span>';
+  const POSSIVEL_TXT = 'não validada: no histórico perdeu em média 0,1R por operação';
   const when = (sec) => new Date(sec * 1000).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 
   const LABELS = { alinhamento: 'Alinhamento D1/H4', zona: 'Qualidade da zona/nível', momento: 'Momento (RSI/MACD)', rr: 'R:R até nível contrário', volatilidade: 'Volatilidade (ATR)', sessao: 'Sessão' };
@@ -133,9 +134,10 @@
         show('Varredura pronta, carregando…');
         const ok = await recarrega(() => state.scan && state.scan.t > antes, id);
         const entr = ok ? state.scan.assets.filter((a) => a.status === 'ENTRADA').map((a) => a.name) : [];
+        const poss = ok ? state.scan.assets.filter((a) => a.status === 'POSSÍVEL ENTRADA').map((a) => a.name) : [];
         const ses = MA.an.sessions();
         show(!ok ? 'A varredura terminou, mas o GitHub ainda não entregou os dados novos. Clique em Atualizar em alguns minutos.'
-          : 'Varredura feita agora: ' + (entr.length ? 'ENTRADA em ' + entr.join(', ') : 'nenhuma ENTRADA') +
+          : 'Varredura feita agora: ' + (entr.length ? 'ENTRADA em ' + entr.join(', ') : 'nenhuma ENTRADA') + (poss.length ? ' · POSSÍVEL ENTRADA em ' + poss.join(', ') : '') +
           (ses.good || ses.active.includes('Ásia') ? '' : ' · ' + ses.label.toLowerCase() + ': neste horário nunca sai ENTRADA'));
       }
     } catch (e) { show(e.message); }
@@ -226,7 +228,8 @@
     $('list').innerHTML = rows.map((r) => {
       const b = r.best, e = errs[r.name];
       const setup = b ? esc(b.name) + ' — <b class="' + (b.dir === 'compra' ? 'up' : 'down') + '">' + b.dir + '</b><small>' +
-        (b.status !== 'ENTRADA' && b.missing && b.missing.length ? '<b class="no-entry">NÃO ENTRAR.</b> <b>Falta:</b> ' + b.missing.map(esc).join(' · ') + ' · <b>preço atual ' + fmt(r.price, r.digits) + '</b>'
+        (b.status === 'POSSÍVEL ENTRADA' ? '<b class="possible">POSSÍVEL ENTRADA</b> (' + POSSIVEL_TXT + '). <b>Não é ENTRADA:</b> ' + b.missing.map(esc).join(' · ') + ' · <b>preço atual ' + fmt(r.price, r.digits) + '</b>'
+          : b.status !== 'ENTRADA' && b.missing && b.missing.length ? '<b class="no-entry">NÃO ENTRAR.</b> <b>Falta:</b> ' + b.missing.map(esc).join(' · ') + ' · <b>preço atual ' + fmt(r.price, r.digits) + '</b>'
           : b.triggered ? 'Gatilho confirmado' : 'Área a ' + fmt(b.distAtr, 1) + ' ATR(H1)') + '</small>' : '<span class="muted">Nenhum setup</span>';
       return '<div class="row" data-asset="' + esc(r.name) + '">' +
         '<div class="c-name"><div class="name">' + esc(r.name) + '</div><div class="price">' + fmt(r.price, r.digits) + (r.proxy ? ' <small title="' + esc(proxyInfo(r.name)) + '">' + (fatorDe(r.name) ? 'estimado' : esc(r.td)) + '</small>' : '') + '</div></div>' +
@@ -249,12 +252,12 @@
 
   function renderHistory() {
     const h = (state.scan && state.scan.history) || [];
-    $('history').innerHTML = '<h2>Sinais de ENTRADA (histórico)</h2>' + (h.length
+    $('history').innerHTML = '<h2>Sinais de ENTRADA e POSSÍVEL ENTRADA (histórico)</h2>' + (h.length
       ? '<div class="hist-wrap"><table><tr><th>Quando</th><th>Ativo</th><th>Direção</th><th>Setup</th><th class="num">Score</th><th>Entrada</th><th>SL</th><th>TP1</th><th>TP3</th></tr>' +
-        h.map((x) => '<tr class="hist-row" data-asset="' + esc(x.asset) + '"><td>' + when(x.t) + '</td><td><b>' + esc(x.asset) + '</b>' + (x.asia ? ' <small class="warn-txt">Ásia</small>' : '') + '</td><td class="' + (x.dir === 'compra' ? 'up' : 'down') + '">' + esc(x.dir) +
+        h.map((x) => '<tr class="hist-row" data-asset="' + esc(x.asset) + '"><td>' + when(x.t) + '</td><td><b>' + esc(x.asset) + '</b>' + (x.asia ? ' <small class="warn-txt">Ásia</small>' : '') + (x.possivel ? ' <small class="possible" title="' + esc('Não era ENTRADA: ' + (x.motivo || []).join('; ')) + '">possível</small>' : '') + '</td><td class="' + (x.dir === 'compra' ? 'up' : 'down') + '">' + esc(x.dir) +
           '</td><td>' + esc(x.setup) + '</td><td class="num">' + x.score + '</td><td>' + fmt(x.entry, x.digits) + '</td><td class="down">' + fmt(x.sl, x.digits) +
           '</td><td class="up">' + fmt(x.tp1, x.digits) + '</td><td class="up">' + fmt(x.tp3, x.digits) + '</td></tr>').join('') + '</table></div>' +
-        '<p class="muted">Cada sinal gera uma notificação no celular (app ntfy). O mesmo ativo/setup/direção não repete enquanto o sinal continua ativo; se ele sumir e voltar, avisa de novo. Sinais marcados <span class="warn-txt">Ásia</span> (noite) <b>não foram validados</b> no backtest: perderam no treino (−0,20R por trade).</p>'
+        '<p class="muted">Marcados <span class="possible">possível</span> = POSSÍVEL ENTRADA (' + POSSIVEL_TXT + '); toque no ativo para ver o que faltou. Cada sinal gera uma notificação no celular (app ntfy). O mesmo ativo/setup/direção não repete enquanto o sinal continua ativo; se ele sumir e voltar, avisa de novo. Sinais marcados <span class="warn-txt">Ásia</span> (noite) <b>não foram validados</b> no backtest: perderam no treino (−0,20R por trade).</p>'
       : '<p class="muted">Nenhum sinal de ENTRADA ainda. Quando aparecer, ele fica guardado aqui e chega no celular.</p>');
   }
 
@@ -317,7 +320,9 @@
       const p = b.plan, pips = (x) => fmt(Math.abs(x - p.entry) / asset.pip, 1);
       $('c-setup').innerHTML = '<h2>' + esc(b.name) + ' — <span class="' + (b.dir === 'compra' ? 'up' : 'down') + '">' + b.dir + '</span> ' + badge(b.status) + '</h2>' +
         '<p class="muted">' + (b.triggered ? 'Gatilho confirmado na varredura (entrada a mercado).' : 'Ainda sem gatilho: não é sinal. Plano abaixo só para acompanhar (no backtest, ordem limite na área sem esperar o gatilho não deu lucro).') + '</p>' +
-        (b.missing.length ? '<div class="missing"><b class="no-entry">NÃO ENTRAR AINDA</b> · preço atual ' + fmt(r.price, d) + '<br><b>Falta para ENTRADA:</b><ul class="tight">' + b.missing.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>' +
+        (b.missing.length ? '<div class="missing">' + (b.status === 'POSSÍVEL ENTRADA'
+          ? '<b class="possible">POSSÍVEL ENTRADA</b> · preço atual ' + fmt(r.price, d) + '<br><small>Gatilho com D1 e H4 a favor, mas ' + POSSIVEL_TXT + '. A decisão é sua.</small><br><b>Por que não é ENTRADA:</b>'
+          : '<b class="no-entry">NÃO ENTRAR AINDA</b> · preço atual ' + fmt(r.price, d) + '<br><b>Falta para ENTRADA:</b>') + '<ul class="tight">' + b.missing.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>' +
           (b.triggered ? '' : '<small>O score ' + b.score + ' supõe a entrada em ' + fmt(p.entry, d) + ', não no preço atual.</small>') + '</div>' : '') +
         '<table><tr><th></th><th>Preço</th><th class="num">' + un + '</th><th class="num">R:R</th></tr>' +
         '<tr><td>Entrada</td><td>' + fmt(p.entry, d) + '</td><td></td><td></td></tr>' +

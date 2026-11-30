@@ -37,6 +37,7 @@ function fakeYahoo(url, now) {
 function fakeFetch(log, now) {
   return async (url, opts) => {
     if (url.startsWith('https://ntfy.sh')) { log.ntfy.push(JSON.parse(opts.body)); return { ok: true }; }
+    if (url.startsWith('https://api.telegram.org/')) { (log.tg = log.tg || []).push({ url, ...JSON.parse(opts.body) }); return { ok: true }; }
     if (url.includes('finance.yahoo.com')) { (log.yahoo = log.yahoo || []).push(url); return { json: async () => fakeYahoo(url, now) }; }
     const q = new URL(url).searchParams;
     log.td.push(q.get('symbol') + ' ' + q.get('interval'));
@@ -130,6 +131,59 @@ test('varredura: erro de um ativo usa as velas anteriores e não derruba os outr
   const out = await runScan({ dir, key: 'k', topic: '', fetchFn: flaky, now: NOW + 1800, throttle: noThrottle, log: quiet });
   assert.match(out.errors.XAUUSD, /falhou/);
   assert.equal(out.assets.length, MA.DEFAULT_ASSETS.filter((a) => a.enabled).length);
+});
+
+test('POSSÍVEL ENTRADA: aviso próprio (prioridade 4, motivo e "não validada"), Telegram, e depois a ENTRADA avisa à parte', async () => {
+  const dir = tmp(), log = { td: [], ntfy: [] };
+  const real = MA.setups.analyzeAsset;
+  let st = 'POSSÍVEL ENTRADA';
+  MA.setups.analyzeAsset = (asset, data, s, now) => {
+    const r = real(asset, data, s, now);
+    if (asset.name === 'EURUSD' && r.best) { r.best.status = st; r.status = st; if (st === 'ENTRADA') r.best.missing = []; }
+    return r;
+  };
+  try {
+    const tg = { token: 'TOK', chat: '123' };
+    const run = (now) => runScan({ dir, key: 'k', topic: 't', tg, fetchFn: fakeFetch(log, now), now, throttle: noThrottle, log: quiet });
+    const a = await run(NOW);
+    assert.equal(log.ntfy.length, 1);
+    assert.match(log.ntfy[0].title, /^POSSÍVEL ENTRADA .* EURUSD/);
+    assert.equal(log.ntfy[0].priority, 4);
+    assert.match(log.ntfy[0].message, /Não é ENTRADA: .+\nNão validada/);
+    assert.match(log.ntfy[0].message, /Sinal das 18\/11, 11:00 \(Brasília\)/);
+    assert.equal(log.tg.length, 1); assert.equal(log.tg[0].chat_id, '123'); assert.ok(log.tg[0].url.includes('/botTOK/sendMessage'));
+    assert.match(log.tg[0].text, /^POSSÍVEL ENTRADA/);
+    assert.equal(a.history[0].possivel, true); assert.ok(a.history[0].motivo.length);
+    assert.ok(Object.keys(a.alerted).some((k) => k.startsWith('P|EURUSD|')));
+    await run(NOW + 1800);
+    assert.equal(log.ntfy.length, 1, 'POSSÍVEL ainda ativa não repete');
+    st = 'OBSERVAR'; await run(NOW + 2400); st = 'POSSÍVEL ENTRADA'; await run(NOW + 3000);
+    assert.equal(log.ntfy.length, 1, 'sumiu e voltou em menos de 2 h: não repete');
+    st = 'OBSERVAR'; await run(NOW + 7200); st = 'POSSÍVEL ENTRADA'; await run(NOW + 7800);
+    assert.equal(log.ntfy.length, 2, 'voltou depois de 2 h: avisa de novo');
+    st = 'ENTRADA';
+    const b = await run(NOW + 8400);
+    assert.equal(log.ntfy.length, 3); assert.match(log.ntfy[2].title, /^ENTRADA /); assert.equal(log.ntfy[2].priority, 5);
+    assert.ok(!Object.keys(b.alerted).some((k) => k.startsWith('P|EURUSD|')), 'POSSÍVEL rearmada quando virou ENTRADA');
+    assert.equal(b.history[0].possivel, undefined);
+  } finally { MA.setups.analyzeAsset = real; }
+});
+
+test('motor: POSSÍVEL ENTRADA = gatilho com D1/H4 a favor na sessão que não passou em tudo', () => {
+  const { DEFAULT_SETTINGS } = MA, s = structuredClone(DEFAULT_SETTINGS);
+  let seen = 0;
+  for (const a of MA.DEFAULT_ASSETS.filter((x) => x.enabled)) for (let k = 0; k < 6; k++) {
+    const now = NOW + k * 86400 * 7, mk = (iv, n) => MA.data.parse(fakeSeries(a.td + k, iv, n, now), { '15min': 'M15', '1h': 'H1', '1day': 'D1' }[iv], now);
+    const data = { M15: mk('15min', 500), H1: mk('1h', 1200), D1: mk('1day', 400) };
+    data.H4 = MA.data.resample(data.H1, MA.data.TF_SEC.H4, MA.data.TF_SEC.H1, now);
+    let r; try { r = MA.setups.analyzeAsset(a, data, s, now); } catch (e) { continue; }
+    for (const c of r.candidates) {
+      const pos = c.triggered && c.align.pts >= 30 && c.status !== 'ENTRADA' && r.session.good;
+      assert.equal(c.status === 'POSSÍVEL ENTRADA', pos, a.name + ' ' + c.name);
+      if (pos) { seen++; assert.ok(c.missing.length); assert.match(c.warnings[0], /não validada/); }
+    }
+  }
+  console.log('POSSÍVEL ENTRADA nos dados sintéticos:', seen);
 });
 
 test('ETFs só gastam consulta no pregão americano', () => {

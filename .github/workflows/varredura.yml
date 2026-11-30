@@ -9,7 +9,8 @@
 #
 # Resultado salvo no ramo `dados` (um único commit, substituído a cada rodada). O site lê de lá.
 # Enquanto espera, a rodada atende os botões "Varrer agora" e IA do site (scripts/comandos.js).
-# Secrets (Settings → Secrets and variables → Actions): TD_KEY (obrigatório), NTFY_TOPIC e GEMINI_KEY (botões da IA).
+# Secrets (Settings → Secrets and variables → Actions): TD_KEY (obrigatório), NTFY_TOPIC, GEMINI_KEY (botões da IA),
+# TELEGRAM_TOKEN e TELEGRAM_CHAT (opcionais: avisos também no Telegram).
 name: Varredura
 
 on:
@@ -65,6 +66,8 @@ jobs:
         env:
           TD_KEY: ${{ secrets.TD_KEY }}
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT: ${{ secrets.TELEGRAM_CHAT }}
         run: node scripts/scan.js dados
 
       - name: Salva no ramo dados
@@ -79,6 +82,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TD_KEY: ${{ secrets.TD_KEY }}
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT: ${{ secrets.TELEGRAM_CHAT }}
           GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
         run: |
           s=$(node scripts/agenda.js espera)

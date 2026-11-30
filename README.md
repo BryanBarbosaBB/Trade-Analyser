@@ -25,6 +25,7 @@ No GitHub: **repositório → Settings → Secrets and variables → Actions →
 - `TD_KEY`: chave da Twelve Data (https://twelvedata.com/account/api-keys).
 - `GEMINI_KEY`: chave do Gemini, para os botões da IA (https://aistudio.google.com/apikey).
 - `NTFY_TOPIC`: tópico do app ntfy (o mesmo assinado no celular).
+- `TELEGRAM_TOKEN` e `TELEGRAM_CHAT` (opcionais): os avisos também chegam no Telegram. Crie um bot no @BotFather (token), mande /start para ele e pegue o seu chat id (por exemplo com o @userinfobot).
 
 Para testar na hora: **Actions → Varredura → Run workflow**. Para testar só a notificação no celular: **Actions → Teste de notificação → Run workflow**.
 
@@ -98,8 +99,19 @@ Leitura: no período longo, a regra nos 12 ativos fica no zero a zero. O resulta
 
 Leitura: nenhuma alternativa deu lucro no treino e no teste ao mesmo tempo. A varredura de 30 min perde 29% dos episódios de ENTRADA, mas os sinais de :15/:45 não foram melhores. A regra ficou como estava.
 
+### POSSÍVEL ENTRADA (30/11/2026, `scripts/lab5.js`, mesmos dados, saída TP3)
+A pedido do usuário, gatilhos com D1 e H4 a favor, em Londres/NY, que não passaram em tudo (score ou travas) viram **POSSÍVEL ENTRADA**: aviso próprio (prioridade menor no ntfy), com o motivo de não ser ENTRADA e o aviso de que não é validada. No máximo um aviso a cada 2 h por ativo/setup/direção.
+
+| Regra (12 ativos) | Avisos/dia | Treino (até 06/2025) | Teste (07/2025–11/2026) |
+|---|---|---|---|
+| ENTRADA (regra atual) | 0,6 | −0,04R | +0,05R |
+| POSSÍVEL ENTRADA | ~5–6 | −0,04R | **−0,12R** |
+| Qualquer gatilho na sessão (1ª versão) | ~18 | −0,06R | −0,11R |
+
+Leitura: nenhuma variante de POSSÍVEL ENTRADA (por score, por trava, por caminho livre, por setup) deu lucro. Ouro, NAS100 e US30 ficaram perto do zero (+0,09R treino, −0,01R teste); os outros ativos perderam.
+
 ## Testes
 ```
-node --test tests/engine.test.js tests/scan.test.js   # motor + varredura automática (44 testes)
+node --test tests/engine.test.js tests/scan.test.js   # motor + varredura automática (46 testes)
 node scripts/smoke.js SUA_CHAVE XAUUSD  # análise com dados reais no terminal
 ```

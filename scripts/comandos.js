@@ -64,7 +64,7 @@ function roda(cmd, args, timeout) {
 /* O tópico de status é público: nenhum segredo pode sair numa mensagem de erro (o git, por exemplo, mostra a URL com o token). */
 function limpa(txt, env = process.env) {
   let s = String(txt || '');
-  for (const k of ['TD_KEY', 'GEMINI_KEY', 'GH_TOKEN', 'NTFY_TOPIC']) { const v = (env[k] || '').trim(); if (v) s = s.split(v).join('***'); }
+  for (const k of ['TD_KEY', 'GEMINI_KEY', 'GH_TOKEN', 'NTFY_TOPIC', 'TELEGRAM_TOKEN', 'TELEGRAM_CHAT']) { const v = (env[k] || '').trim(); if (v) s = s.split(v).join('***'); }
   return s.replace(/x-access-token:[^@\s]*/g, '***').replace(/https?:\/\/\S+/g, '(link)').slice(0, 200);
 }
 

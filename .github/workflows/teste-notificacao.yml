@@ -1,5 +1,6 @@
 # Botão de teste: Actions → "Teste de notificação" → Run workflow.
-# Manda uma notificação para o mesmo tópico do ntfy usado pela varredura (secret NTFY_TOPIC).
+# Manda uma notificação para o mesmo tópico do ntfy usado pela varredura (secret NTFY_TOPIC)
+# e, se os secrets TELEGRAM_TOKEN e TELEGRAM_CHAT existirem, também pelo Telegram.
 name: Teste de notificação
 
 on:
@@ -16,9 +17,16 @@ jobs:
       - name: Envia notificação de teste
         env:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT: ${{ secrets.TELEGRAM_CHAT }}
         run: |
-          if [ -z "$NTFY_TOPIC" ]; then echo "::error::Falta o secret NTFY_TOPIC"; exit 1; fi
           HORA=$(TZ=America/Sao_Paulo date +'%d/%m %H:%M')
+          if [ -n "$TELEGRAM_TOKEN" ] && [ -n "$TELEGRAM_CHAT" ]; then
+            TG=$(jq -n --arg c "$TELEGRAM_CHAT" --arg hora "$HORA" '{chat_id: $c, text: ("Teste do Analisador: se você recebeu isto, os avisos pelo Telegram estão funcionando. (" + $hora + ")")}')
+            if curl -sS --fail -H "Content-Type: application/json" -d "$TG" "https://api.telegram.org/bot$TELEGRAM_TOKEN/sendMessage" > /dev/null; then echo "Telegram: enviado."
+            else echo "::error::Telegram falhou: confira TELEGRAM_TOKEN, TELEGRAM_CHAT e se você mandou /start para o bot"; fi
+          else echo "Telegram não configurado (secrets TELEGRAM_TOKEN e TELEGRAM_CHAT)."; fi
+          if [ -z "$NTFY_TOPIC" ]; then echo "::error::Falta o secret NTFY_TOPIC"; exit 1; fi
           BODY=$(jq -n --arg topic "$NTFY_TOPIC" --arg hora "$HORA" \
             '{topic: $topic, title: "Teste do Analisador", message: ("Se você recebeu isto, os alertas da varredura estão funcionando. (" + $hora + ")"), priority: 4, tags: ["white_check_mark"], click: "https://bryanbarbosabb.github.io/Trade-Analyser/"}')
           curl -sS --fail -H "Content-Type: application/json" -d "$BODY" https://ntfy.sh/ > /dev/null

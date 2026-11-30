@@ -225,11 +225,15 @@
     // na Ásia a sessão vale como se fosse Londres/NY para o score mínimo (igual ao teste do backtest)
     const entryScore = asia ? score + 10 - ses.pts : score;
     if (setup.triggered && entryScore >= sc.entryMin && !blocks.length) status = 'ENTRADA';
+    // POSSÍVEL ENTRADA (escolha do usuário, 30/11/2026): gatilho com D1 e H4 a favor, em Londres/NY (não na Ásia), mas faltou
+    // score ou alguma trava. NÃO validada: no histórico MT5 (3,5 anos, 12 ativos, TP3) perdeu ~0,1R por trade (scripts/lab5.js).
+    else if (setup.triggered && setup.align.pts >= 30 && session.good) status = 'POSSÍVEL ENTRADA';
     else if (score >= sc.watchMin || setup.area.distAtr <= 1.5) status = 'OBSERVAR';
     if (setup.align.pts === 0 && status !== 'SEM SETUP' && score < sc.watchMin) status = 'SEM SETUP';
     const size = MA.risk.positionSize({ entry: plan.entry, sl: plan.sl, pip: asset.pip, pipValue: asset.pipValue, accountSize: settings.accountSize, riskPct: settings.riskPct });
     const warnings = [...plan.notes];
     if (setup.triggered && blocks.length) warnings.unshift('Gatilho ocorreu, mas ENTRADA bloqueada: ' + blocks.join('; ') + '.');
+    if (status === 'POSSÍVEL ENTRADA') warnings.unshift('POSSÍVEL ENTRADA não validada: no histórico de 3,5 anos, gatilhos assim (D1/H4 a favor, mas sem passar em tudo) perderam em média 0,1R por operação.');
     if (asia && status === 'ENTRADA') warnings.unshift('Sinal da sessão da Ásia: NÃO validado no backtest (perdeu no treino, −0,20R por trade). Use com cautela.');
     if (ses.pts === 0) warnings.push(ses.text);
     if (vol.pts === 0) warnings.push(vol.text);
@@ -237,7 +241,7 @@
     return {
       ...setup, entry, plan, size, score, breakdown, status, blocks,
       missing: status === 'ENTRADA' ? [] : missingFor(setup, ctx, asset, entryScore, sc.entryMin, blocks),
-      asia: asia && status === 'ENTRADA',
+      asia: asia && status !== 'OBSERVAR' && status !== 'SEM SETUP',
       confirmations: setup.conf.concat(mom.txt, vol.pts > 0 ? [vol.text] : [], ses.pts > 0 ? [ses.text] : []),
       warnings,
     };
@@ -263,7 +267,7 @@
         if (s) candidates.push(evaluate(s, ctx, asset, settings));
       }
     }
-    const rank = { ENTRADA: 2, OBSERVAR: 1, 'SEM SETUP': 0 };
+    const rank = { ENTRADA: 3, 'POSSÍVEL ENTRADA': 2, OBSERVAR: 1, 'SEM SETUP': 0 };
     candidates.sort((a, b) => rank[b.status] - rank[a.status] || b.score - a.score);
     const best = candidates[0] || null;
     return {

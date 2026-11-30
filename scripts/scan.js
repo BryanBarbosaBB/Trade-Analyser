@@ -50,16 +50,33 @@ async function fetchTD(fetchFn, throttle, key, symbol, tf, size, now) {
   }
 }
 
-async function notify(fetchFn, topic, title, message, click) {
+async function notify(fetchFn, topic, title, message, click, priority = 5) {
   if (!topic) return false;
   try {
     const res = await fetchFn('https://ntfy.sh/', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ topic, title, message, priority: 5, tags: ['chart_with_upwards_trend'], click }),
+      body: JSON.stringify({ topic, title, message, priority, tags: ['chart_with_upwards_trend'], click }),
     });
     return res.ok;
   } catch (e) { return false; }
 }
+
+/* Segundo canal (opcional): Telegram, secrets TELEGRAM_TOKEN (do @BotFather) e TELEGRAM_CHAT (o seu chat id). */
+async function telegram(fetchFn, tg, text) {
+  if (!tg || !tg.token || !tg.chat) return false;
+  try {
+    const res = await fetchFn('https://api.telegram.org/bot' + tg.token + '/sendMessage', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chat_id: tg.chat, text, disable_web_page_preview: true }),
+    });
+    return res.ok;
+  } catch (e) { return false; }
+}
+
+const horaBR = (t) => new Date(t * 1000).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+/* Chave do controle de avisos: ATIVO|setup|direção (ENTRADA) ou P|ATIVO|setup|direção (POSSÍVEL ENTRADA). */
+const POSS_PAUSA = 2 * 3600; // POSSÍVEL ENTRADA do mesmo ativo/setup/direção: no máximo um aviso a cada 2 h (o gatilho pisca)
+const assetOfKey = (k) => (k.startsWith('P|') ? k.split('|')[1] : k.split('|')[0]);
 
 /* NAS100/US30: proporção índice/ETF (^NDX ÷ QQQ, ^DJI ÷ DIA) no último fechamento comum antes de hoje, do Yahoo Finance
    (grátis, sem chave). Uma vez por dia; se falhar, fica com a anterior (e tenta de novo na próxima rodada) ou com a de config.js. */
@@ -105,7 +122,7 @@ function scanOrder(assets, prevAssets) {
   return assets.map((a, i) => ({ a, i, k: rank(a) })).sort((x, y) => y.k - x.k || x.i - y.i).map((x) => x.a);
 }
 
-async function runScan({ dir, key, topic, fetchFn = fetch, now = Math.floor(Date.now() / 1000), throttle = makeThrottle(), log = console.log }) {
+async function runScan({ dir, key, topic, tg, fetchFn = fetch, now = Math.floor(Date.now() / 1000), throttle = makeThrottle(), log = console.log }) {
   if (!key) throw new Error('Falta a chave da Twelve Data (secret TD_KEY).');
   fs.mkdirSync(path.join(dir, 'velas'), { recursive: true });
   const prev = readJson(path.join(dir, 'scan.json'), {});
@@ -114,7 +131,7 @@ async function runScan({ dir, key, topic, fetchFn = fetch, now = Math.floor(Date
   const assets = scanOrder(MA.DEFAULT_ASSETS.filter((a) => a.enabled), prev.assets);
   const out = {
     t: now, source: 'Twelve Data', assets: [], errors: {}, requests: 0,
-    history: prev.history || [], alerted: Object.assign({}, prev.alerted),
+    history: prev.history || [], alerted: Object.assign({}, prev.alerted), ultimoP: {},
     fator: await fatores(fetchFn, assets, prev.fator, now, log),
   };
   /* Controle de alertas ("rearmar"): o mesmo ativo/setup/direção fica em silêncio só enquanto continua ENTRADA.
@@ -149,20 +166,26 @@ async function runScan({ dir, key, topic, fetchFn = fetch, now = Math.floor(Date
       analyzed.add(asset.name);
       log(asset.name.padEnd(7), String(s.score).padStart(3), s.status, s.best ? s.best.name + ' ' + s.best.dir : '');
 
-      const b = s.best;
-      if (b && b.status === 'ENTRADA') {
-        const k = asset.name + '|' + b.name + '|' + b.dir;
+      const b = s.best, pos = b && b.status === 'POSSÍVEL ENTRADA';
+      if (b && (b.status === 'ENTRADA' || pos)) {
+        const k = (pos ? 'P|' : '') + asset.name + '|' + b.name + '|' + b.dir;
         active.add(k);
+        const ultimo = pos && prev.ultimoP && prev.ultimoP[k];
+        if (!out.alerted[k] && ultimo && now - ultimo < POSS_PAUSA) out.alerted[k] = ultimo; // avisada há pouco: fica quieta
         if (!out.alerted[k]) {
+          if (pos) out.ultimoP[k] = now;
           out.alerted[k] = now;
           out.history.unshift({ t: now, candle: s.updated, asset: asset.name, setup: b.name, dir: b.dir, score: b.score, digits: s.digits, asia: b.asia,
-            entry: b.entry, sl: b.sl, tp1: b.tp1, tp2: b.tp2, tp3: b.tp3, triggered: b.triggered });
+            entry: b.entry, sl: b.sl, tp1: b.tp1, tp2: b.tp2, tp3: b.tp3, triggered: b.triggered, ...(pos ? { possivel: true, motivo: b.missing } : {}) });
           const fx = (x) => (x == null ? '—' : x.toFixed(s.digits));
-          const sent = await notify(fetchFn, topic, (b.asia ? 'ÁSIA (não validado) ' : '') + 'ENTRADA ' + b.dir.toUpperCase() + ' ' + asset.name + ' (score ' + b.score + ')',
-            [b.dir.toUpperCase() + ' ' + asset.name + ' @ ' + fx(b.entry) + (asset.proxy ? ' (estimado pelo ' + asset.td + ')' : ''),
-              'SL ' + fx(b.sl) + ' | TP1 ' + fx(b.tp1) + ' | TP3 ' + fx(b.tp3), b.name].join('\n'),
-            SITE + '#' + asset.name);
-          log('  -> ENTRADA, alerta', sent ? 'enviado' : 'NÃO enviado');
+          const title = (b.asia ? 'ÁSIA (não validado) ' : '') + (pos ? 'POSSÍVEL ENTRADA ' : 'ENTRADA ') + b.dir.toUpperCase() + ' ' + asset.name + ' (score ' + b.score + ')';
+          const msg = [b.dir.toUpperCase() + ' ' + asset.name + ' @ ' + fx(b.entry) + (asset.proxy ? ' (estimado pelo ' + asset.td + ')' : ''),
+            'SL ' + fx(b.sl) + ' | TP1 ' + fx(b.tp1) + ' | TP3 ' + fx(b.tp3), b.name,
+            ...(pos ? ['Não é ENTRADA: ' + b.missing.join('; ') + '.', 'Não validada: no histórico perdeu em média 0,1R por operação.'] : []),
+            'Sinal das ' + horaBR(now) + ' (Brasília), vela M15 fechada às ' + horaBR(s.updated + TF_SEC.M15).slice(-5)].join('\n');
+          const sent = await notify(fetchFn, topic, title, msg, SITE + '#' + asset.name, pos ? 4 : 5);
+          const sentTg = await telegram(fetchFn, tg, title + '\n' + msg + '\n' + SITE + '#' + asset.name);
+          log('  ->', pos ? 'POSSÍVEL ENTRADA' : 'ENTRADA', 'alerta', sent ? 'enviado' : 'NÃO enviado', tg && tg.token ? '| Telegram ' + (sentTg ? 'enviado' : 'NÃO enviado') : '');
         }
       }
     } catch (e) {
@@ -173,7 +196,8 @@ async function runScan({ dir, key, topic, fetchFn = fetch, now = Math.floor(Date
     }
   }
   // rearma: sinal avisado que não está mais em ENTRADA num ativo analisado nesta rodada (ativo com erro não rearma)
-  for (const k of Object.keys(out.alerted)) if (analyzed.has(k.split('|')[0]) && !active.has(k)) delete out.alerted[k];
+  for (const k of Object.keys(out.alerted)) if (analyzed.has(assetOfKey(k)) && !active.has(k)) delete out.alerted[k];
+  for (const k in prev.ultimoP || {}) if (!out.ultimoP[k] && now - prev.ultimoP[k] < POSS_PAUSA) out.ultimoP[k] = prev.ultimoP[k];
   out.history = out.history.slice(0, HISTORY_MAX);
   // consultas gastas no dia UTC (os botões do site usam só o que sobra da varredura automática)
   const hoje = new Date(now * 1000).toISOString().slice(0, 10);
@@ -184,11 +208,12 @@ async function runScan({ dir, key, topic, fetchFn = fetch, now = Math.floor(Date
   return out;
 }
 
-module.exports = { runScan, fatores, needsFetch, marketOpen, summarize, scanOrder };
+module.exports = { runScan, fatores, telegram, horaBR, needsFetch, marketOpen, summarize, scanOrder };
 
 if (require.main === module) {
   const dir = process.argv[2] || 'dados';
-  runScan({ dir, key: process.env.TD_KEY, topic: (process.env.NTFY_TOPIC || '').trim() })
+  runScan({ dir, key: process.env.TD_KEY, topic: (process.env.NTFY_TOPIC || '').trim(),
+    tg: { token: (process.env.TELEGRAM_TOKEN || '').trim(), chat: (process.env.TELEGRAM_CHAT || '').trim() } })
     .then((o) => { if (o.assets.length === 0) process.exit(1); })
     .catch((e) => { console.error('ERRO:', e.message); process.exit(1); });
 }
