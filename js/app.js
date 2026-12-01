@@ -39,8 +39,23 @@
     return res.json();
   }
 
-  /* Fixa o commit atual do ramo para que resumo e velas venham da mesma varredura. */
+  /* Fixa o commit atual do ramo para que resumo e velas venham da mesma varredura. Primeiro pergunta ao tópico de status
+     do ntfy (sem cache e sem limite: scripts/dados.sh publica lá o commit de cada gravação); depois à API do GitHub
+     (60 consultas por hora por IP; no celular o IP é dividido com muita gente e esgota). */
+  async function ponteiro() {
+    try {
+      const res = await fetch('https://ntfy.sh/' + STATUS + '/json?poll=1&since=6h', { cache: 'no-store' });
+      if (!res.ok) return null;
+      let best = null;
+      for (const l of (await res.text()).split(/\r?\n/)) {
+        try { const m = JSON.parse(JSON.parse(l).message); if (m && m.st === 'novo' && /^[0-9a-f]{40}$/.test(m.sha) && (!best || m.t >= best.t)) best = m; } catch (e) { /* outra mensagem */ }
+      }
+      return best;
+    } catch (e) { return null; }
+  }
   async function latestRef() {
+    const p = await ponteiro();
+    if (p && (!state.scan || p.t >= state.scan.t)) return p.sha;
     try {
       const res = await fetch('https://api.github.com/repos/' + REPO + '/commits/' + BRANCH, { headers: { Accept: 'application/vnd.github.sha' }, cache: 'no-store' });
       if (res.ok) { const sha = (await res.text()).trim(); if (/^[0-9a-f]{40}$/.test(sha)) return sha; }
@@ -453,7 +468,13 @@
       } else if (e.target.id === 'btn-calc-clear') { state.userPlan = null; renderDetail(); }
     });
     // celular: ao voltar para a aba, busca a varredura mais nova
-    document.addEventListener('visibilitychange', () => { if (!document.hidden && state.scan && Date.now() / 1000 - state.scan.t > 25 * 60) load(); });
+    // celular: ao voltar para a aba (ou a notificação reabrir a aba antiga) busca de novo; não confia na página guardada
+    let ultimaVez = Date.now();
+    const busca = () => { if (Date.now() - ultimaVez > 30000) { ultimaVez = Date.now(); load(true); } };
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) busca(); });
+    window.addEventListener('pageshow', (e) => { if (e.persisted) { ultimaVez = 0; busca(); } });
+    window.addEventListener('focus', busca);
+    window.addEventListener('hashchange', () => { const a = decodeURIComponent(location.hash.slice(1)); if (assetBy(a)) openAsset(a); else if (state.current) back(); });
     setInterval(() => { if (!document.hidden) load(); }, RELOAD_MS);
     setInterval(statusLine, 60000);
   }
@@ -466,6 +487,13 @@
     if (assetBy(target)) { state.current = target; show('detalhe'); $('d-title').textContent = target; }
     await load();
     if (state.current) await openAsset(state.current, true);
+    // veio de uma notificação (?s=horário da varredura): se o GitHub ainda serve a anterior, insiste até a nova chegar
+    const s = +new URLSearchParams(location.search).get('s');
+    if (s && state.scan && state.scan.t < s) {
+      state.note = 'Buscando a varredura das ' + when(s).slice(-5) + ' (a do alerta)…'; statusLine();
+      for (let i = 0; i < 24 && state.scan.t < s; i++) { await new Promise((r) => setTimeout(r, 10000)); await load(true); }
+      state.note = state.scan.t < s ? 'A varredura do alerta ainda não chegou; toque em Atualizar daqui a pouco.' : ''; statusLine();
+    }
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();

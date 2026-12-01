@@ -26,6 +26,10 @@ case "$acao" in
     git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
     git add -A
     git commit -q -m "Varredura $(date -u +'%Y-%m-%d %H:%M') UTC"
-    git push -q --force "$url" dados ;;
+    git push -q --force "$url" dados
+    # Avisa o site (tópico de status, público e sem cache) qual commit acabou de sair: ele lê os arquivos por esse
+    # endereço, que nunca esteve em cache. Sem isso o GitHub pode servir a varredura anterior por até 5 min.
+    t=$(node -e "try{process.stdout.write(String(require('./scan.json').t||0))}catch(e){process.stdout.write('0')}")
+    curl -s -m 15 -o /dev/null -d "{\"st\":\"novo\",\"t\":${t},\"sha\":\"$(git rev-parse HEAD)\"}" https://ntfy.sh/trade-analyser-status-k7q2xw || true ;;
   *) echo "uso: dados.sh baixa|salva <pasta>" >&2; exit 2 ;;
 esac

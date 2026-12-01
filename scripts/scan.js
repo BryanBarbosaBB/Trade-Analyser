@@ -250,7 +250,7 @@ async function runScan({ dir, key, topic, tg, fetchFn = fetch, now = Math.floor(
             ...(pos ? ['Não é ENTRADA: ' + b.missing.join('; ') + '.', 'Não validada: no histórico perdeu em média 0,1R por operação.'] : []),
             ...(noticiaLinha(r, now) ? [noticiaLinha(r, now)] : []),
             'Sinal das ' + horaBR(now) + ' (Brasília), vela M15 fechada às ' + horaBR(s.updated + TF_SEC.M15).slice(-5)].join('\n');
-          const sent = await notify(fetchFn, topic, title, msg, SITE + '#' + asset.name, pos ? 4 : 5);
+          const sent = await notify(fetchFn, topic, title, msg, SITE + '?s=' + now + '#' + asset.name, pos ? 4 : 5); // ?s = varredura esperada
           const sentTg = await telegram(fetchFn, tg, title + '\n' + msg + '\n' + SITE + '#' + asset.name);
           log('  ->', pos ? 'POSSÍVEL ENTRADA' : 'ENTRADA', 'alerta', sent ? 'enviado' : 'NÃO enviado', tg && tg.token ? '| Telegram ' + (sentTg ? 'enviado' : 'NÃO enviado') : '');
         }
