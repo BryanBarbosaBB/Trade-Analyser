@@ -108,6 +108,24 @@ A varredura baixa o calendário semanal grátis do Forex Factory (no máximo a c
 - **IA:** recebe o calendário do ativo e só pode citar as notícias que estão nele.
 - Não há histórico de notícias para backtest: a trava é proteção de risco, não um filtro validado.
 
+### Ideias da pesquisa (01/12/2026, `scripts/lab7.js`, mesmos dados MT5, saída TP3)
+Pesquisa em artigos acadêmicos, projetos abertos e ferramentas pagas. As ferramentas pagas (LuxAlgo, TrendSpider, Autochartist, sinais MQL5) não têm prova independente de vantagem. Cada ideia virou um filtro da ENTRADA, com limiares fixados antes do teste:
+
+| Filtro (fonte) | Treino | Teste | Resultado |
+|---|---|---|---|
+| ENTRADA atual | −0,043R | +0,050R | — |
+| Números redondos como obstáculo (Osler 2003) | −0,200R | +0,067R | reprovado |
+| **Fixing de Londres, 15:30–16:30 (Krohn et al. 2024)** | −0,037R | +0,067R | **adotado** |
+| Momentum intradiário nos índices (Gao et al. 2018) | −0,053R | +0,056R | reprovado |
+| D1 de 60 e 250 dias a favor (Moskowitz et al. 2012) | −0,068R | +0,005R | reprovado |
+| Volatilidade entre p20 e p90 | −0,069R | +0,034R | reprovado |
+| **VIX > 1,10 × média de 20 dias: sem compra arriscada (Brunnermeier et al. 2008)** | −0,015R | +0,094R | **adotado** |
+| Fixing + VIX juntos | −0,008R | **+0,116R** | em uso |
+
+Leitura: os dois filtros adotados cortam poucos sinais (64 de 565), justamente os que perderam (os do VIX tiveram média de −0,46R). O ganho é pequeno e a amostra cortada é pequena: são travas de risco com base em pesquisa, não uma fórmula mágica. A ENTRADA continua perto do zero a zero no treino.
+
+**Ásia desligada (01/12/2026):** os sinais da noite perderam no backtest (−0,20R no treino) e na semana real (5 stops em 6). O painel continua mostrando a análise, sem sinal.
+
 ### Entrar a mercado ou esperar recuo? (30/11/2026, `scripts/lab6.js`, mesmos dados MT5)
 Ordem limite depois do gatilho, em entrada − f·R (compra; + na venda), mesmo SL e TP3, resultado em R da própria operação (sinal não executado = 0):
 
@@ -133,6 +151,6 @@ Leitura: nenhuma variante de POSSÍVEL ENTRADA (por score, por trava, por caminh
 
 ## Testes
 ```
-node --test tests/engine.test.js tests/scan.test.js   # motor + varredura automática (52 testes)
+node --test tests/engine.test.js tests/scan.test.js   # motor + varredura automática (54 testes)
 node scripts/smoke.js SUA_CHAVE XAUUSD  # análise com dados reais no terminal
 ```

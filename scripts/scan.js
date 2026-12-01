@@ -81,8 +81,8 @@ const assetOfKey = (k) => (k.startsWith('P|') ? k.split('|')[1] : k.split('|')[0
 /* NAS100/US30: proporção índice/ETF (^NDX ÷ QQQ, ^DJI ÷ DIA) no último fechamento comum antes de hoje, do Yahoo Finance
    (grátis, sem chave). Uma vez por dia; se falhar, fica com a anterior (e tenta de novo na próxima rodada) ou com a de config.js. */
 const YAHOO = 'https://query1.finance.yahoo.com/v8/finance/chart/';
-async function fechamentos(fetchFn, sym) {
-  const res = await fetchFn(YAHOO + encodeURIComponent(sym) + '?range=10d&interval=1d',
+async function fechamentos(fetchFn, sym, range = '10d') {
+  const res = await fetchFn(YAHOO + encodeURIComponent(sym) + '?range=' + range + '&interval=1d',
     { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(15000) });
   const r = (await res.json()).chart.result[0], c = r.indicators.quote[0].close, out = {};
   r.timestamp.forEach((t, i) => { if (c[i] > 0) out[new Date(t * 1000).toISOString().slice(0, 10)] = c[i]; });
@@ -130,6 +130,24 @@ function noticiaLinha(r, now) {
   return p ? 'Atenção: notícia forte ' + p.moeda + ' (' + p.titulo + ') às ' + p.hora + ', em ' + Math.round((p.t - now) / 60) + ' min.' : null;
 }
 
+/* VIX (regime de risco, js/setups.js vixBlock): último fechamento antes de hoje contra a média dos 20 últimos.
+   Uma vez por dia, do Yahoo; se falhar, fica com o anterior. */
+function vixRegime(closes, hoje) {
+  const dias = Object.keys(closes).filter((d) => d < hoje).sort().slice(-20);
+  if (dias.length < 20) return null;
+  const valor = closes[dias[19]], media = dias.reduce((a, d) => a + closes[d], 0) / 20;
+  return { dia: hoje, fech: dias[19], valor: +valor.toFixed(2), media: +media.toFixed(2), riskOff: valor > 1.1 * media };
+}
+async function vixHoje(fetchFn, prev, now, log) {
+  const hoje = new Date(now * 1000).toISOString().slice(0, 10);
+  if (prev && prev.dia === hoje) return prev;
+  try {
+    const r = vixRegime(await fechamentos(fetchFn, '^VIX', '2mo'), hoje);
+    if (!r) throw new Error('poucos fechamentos');
+    return r;
+  } catch (e) { log('VIX não atualizado:', e.message); return prev || null; }
+}
+
 const { summarize } = MA.setups;
 const { slotsPassados } = require('./agenda.js');
 
@@ -150,14 +168,16 @@ async function runScan({ dir, key, topic, tg, fetchFn = fetch, now = Math.floor(
   fs.mkdirSync(path.join(dir, 'velas'), { recursive: true });
   const prev = readJson(path.join(dir, 'scan.json'), {});
   const settings = structuredClone(MA.DEFAULT_SETTINGS);
-  settings.asiaSignals = true; // escolha do usuário: sinais da Ásia também (marcados como não validados)
+  settings.asiaSignals = false; // Ásia desligada em 01/12/2026 a pedido do usuário (perdeu no backtest e na semana real)
   const assets = scanOrder(MA.DEFAULT_ASSETS.filter((a) => a.enabled), prev.assets);
   const out = {
     t: now, source: 'Twelve Data', assets: [], errors: {}, requests: 0,
     history: prev.history || [], alerted: Object.assign({}, prev.alerted), ultimoP: {},
     fator: await fatores(fetchFn, assets, prev.fator, now, log),
     calendario: await calendario(fetchFn, prev.calendario, now, log),
+    vix: await vixHoje(fetchFn, prev.vix, now, log),
   };
+  settings.vix = out.vix; // trava de compra arriscada com VIX em alta (js/setups.js)
   settings.news = out.calendario && out.calendario.eventos; // trava de notícia forte (js/news.js)
   /* Controle de alertas ("rearmar"): o mesmo ativo/setup/direção fica em silêncio só enquanto continua ENTRADA.
      Se numa varredura ele deixa de ser ENTRADA, o aviso rearma e o próximo gatilho notifica de novo. */
@@ -234,7 +254,7 @@ async function runScan({ dir, key, topic, tg, fetchFn = fetch, now = Math.floor(
   return out;
 }
 
-module.exports = { runScan, fatores, calendario, telegram, horaBR, needsFetch, marketOpen, summarize, scanOrder };
+module.exports = { runScan, fatores, calendario, vixRegime, telegram, horaBR, needsFetch, marketOpen, summarize, scanOrder };
 
 if (require.main === module) {
   const dir = process.argv[2] || 'dados';

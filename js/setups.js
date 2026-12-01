@@ -9,6 +9,30 @@
   const opposite = (b) => (b === 'alta' ? 'baixa' : 'alta');
   const want = (dir) => (dir === 'compra' ? 'alta' : 'baixa');
 
+  /* Travas da pesquisa de 01/12/2026 (scripts/lab7.js, histórico MT5 3,5 anos, melhoraram treino E teste):
+     - fixing de Londres (16:00 em Londres; Krohn, Mueller & Whelan, J. Finance 2024): pares com USD e ouro sem ENTRADA
+       das 15:30 às 16:30 de Londres;
+     - VIX (Brunnermeier, Nagel & Pedersen 2008): VIX do último fechamento > 1,10 × média de 20 dias = aversão a risco →
+       sem COMPRA em cruzes de JPY (exceto USDJPY), AUDUSD e índices. */
+  const minLondres = (t) => {
+    const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(new Date(t * 1000));
+    const g = (k) => +p.find((x) => x.type === k).value;
+    return (g('hour') % 24) * 60 + g('minute');
+  };
+  const horaBR = (t) => new Date(t * 1000).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' });
+  function fixingBlock(asset, nowSec) {
+    if (!nowSec || !/USD/.test(asset.name)) return null;
+    const m = minLondres(nowSec);
+    if (m < 930 || m >= 990) return null;
+    const ini = nowSec - (m - 930) * 60;
+    return 'fixing de Londres (16:00 em Londres): sem ENTRADA das ' + horaBR(ini) + ' às ' + horaBR(ini + 3600) + ' (Brasília), o dólar costuma virar nesse horário';
+  }
+  const RISCO = /^(AUD|CAD|EUR|GBP)JPY$|^AUDUSD$|^NAS100$|^US30$/;
+  function vixBlock(asset, dir, vix) {
+    if (!vix || !vix.riskOff || dir !== 'compra' || !RISCO.test(asset.name)) return null;
+    return 'VIX em alta (' + vix.valor.toFixed(1) + ', média de 20 dias ' + vix.media.toFixed(1) + '): mercado com medo, sem compra em ' + asset.name;
+  }
+
   function alignment(dir, tf) {
     const w = want(dir), b = [tf.D1.bias.dir, tf.H4.bias.dir];
     if (b.includes(opposite(w))) return { pts: 0, text: 'D1/H4 contra a direção' };
@@ -224,13 +248,17 @@
     // calendário econômico (js/news.js): notícia de alto impacto da moeda do ativo de 30 min antes até 30 min depois
     const newsBlock = ctx.news && ctx.news.block;
     if (newsBlock) blocks.push(newsBlock.texto + ' (sem ENTRADA de 30 min antes até 30 min depois)');
+    const fixTxt = fixingBlock(asset, ctx.now), vixTxt = vixBlock(asset, setup.dir, settings.vix);
+    if (fixTxt) blocks.push(fixTxt);
+    if (vixTxt) blocks.push(vixTxt);
+    const hardBlock = newsBlock || fixTxt || vixTxt; // travas que também impedem POSSÍVEL ENTRADA
     let status = 'SEM SETUP';
     // na Ásia a sessão vale como se fosse Londres/NY para o score mínimo (igual ao teste do backtest)
     const entryScore = asia ? score + 10 - ses.pts : score;
     if (setup.triggered && entryScore >= sc.entryMin && !blocks.length) status = 'ENTRADA';
     // POSSÍVEL ENTRADA (escolha do usuário, 30/11/2026): gatilho com D1 e H4 a favor, em Londres/NY (não na Ásia), mas faltou
     // score ou alguma trava. NÃO validada: no histórico MT5 (3,5 anos, 12 ativos, TP3) perdeu ~0,1R por trade (scripts/lab5.js).
-    else if (setup.triggered && setup.align.pts >= 30 && session.good && !newsBlock) status = 'POSSÍVEL ENTRADA';
+    else if (setup.triggered && setup.align.pts >= 30 && session.good && !hardBlock) status = 'POSSÍVEL ENTRADA';
     else if (score >= sc.watchMin || setup.area.distAtr <= 1.5) status = 'OBSERVAR';
     if (setup.align.pts === 0 && status !== 'SEM SETUP' && score < sc.watchMin) status = 'SEM SETUP';
     const size = MA.risk.positionSize({ entry: plan.entry, sl: plan.sl, pip: asset.pip, pipValue: asset.pipValue, accountSize: settings.accountSize, riskPct: settings.riskPct });
@@ -263,7 +291,7 @@
   /* Igual a analyzeAsset, mas recebe as análises por timeframe já prontas (o backtest reaproveita H1/H4/D1). */
   function analyzeFromTF(asset, tf, data, settings, nowSec) {
     const news = MA.news && settings.news ? MA.news.forAsset(settings.news, asset, nowSec) : null;
-    const ctx = { tf, price: tf.M15.price, period: MA.an.periodLevels(data.D1, nowSec), session: MA.an.sessions(nowSec), news };
+    const ctx = { tf, price: tf.M15.price, period: MA.an.periodLevels(data.D1, nowSec), session: MA.an.sessions(nowSec), news, now: nowSec };
     const candidates = [];
     for (const dir of ['compra', 'venda']) {
       for (const fn of [setupPullback, setupBreakout]) {
@@ -280,7 +308,7 @@
       rsi: { H1: lastValid(tf.H1.ind.rsi), M15: lastValid(tf.M15.ind.rsi) },
       atr: { H1: tf.H1.atr, M15: tf.M15.atr },
       divergence: { H1: tf.H1.divergence, H4: tf.H4.divergence },
-      session: ctx.session, period: ctx.period, tf, best, candidates, news,
+      session: ctx.session, period: ctx.period, tf, best, candidates, news, vix: settings.vix || null,
       status: best ? best.status : 'SEM SETUP', score: best ? best.score : 0,
     };
   }
@@ -324,5 +352,5 @@
     };
   }
 
-  MA.setups = { summarize, analyzeAsset, analyzeFromTF, planForEntry, alignment, rsiTrigger, rsiFalta, pullbackAreas };
+  MA.setups = { fixingBlock, vixBlock, summarize, analyzeAsset, analyzeFromTF, planForEntry, alignment, rsiTrigger, rsiFalta, pullbackAreas };
 })(globalThis.MA = globalThis.MA || {});

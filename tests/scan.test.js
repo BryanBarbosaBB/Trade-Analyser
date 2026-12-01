@@ -251,6 +251,30 @@ test('varredura: guarda o calendário (no máximo a cada 3 h) e o aviso cita not
   } finally { MA.setups.analyzeAsset = real; }
 });
 
+test('VIX: último fechamento antes de hoje contra a média de 20; trava só compra arriscada', () => {
+  const { vixRegime } = require('../scripts/scan.js');
+  const closes = {}; for (let i = 1; i <= 25; i++) closes['2026-11-' + String(i).padStart(2, '0')] = 20;
+  closes['2026-11-25'] = 25; closes['2026-11-26'] = 99; // 26 = "hoje": não pode ser usado
+  const r = vixRegime(closes, '2026-11-26');
+  assert.equal(r.fech, '2026-11-25'); assert.equal(r.valor, 25); assert.equal(r.media, 20.25); assert.equal(r.riskOff, true);
+  assert.equal(vixRegime({ '2026-11-01': 20 }, '2026-11-26'), null, 'poucos dias');
+  const by = (n) => MA.DEFAULT_ASSETS.find((a) => a.name === n), v = { riskOff: true, valor: 25, media: 20 };
+  assert.match(MA.setups.vixBlock(by('AUDJPY'), 'compra', v), /^VIX em alta \(25.0, média de 20 dias 20.0\)/);
+  assert.equal(MA.setups.vixBlock(by('AUDJPY'), 'venda', v), null, 'venda não trava');
+  assert.equal(MA.setups.vixBlock(by('USDJPY'), 'compra', v), null, 'USDJPY fora');
+  assert.equal(MA.setups.vixBlock(by('NAS100'), 'compra', { ...v, riskOff: false }), null);
+});
+
+test('fixing de Londres: pares com USD e ouro sem ENTRADA das 15:30 às 16:30 de Londres (horário de verão incluso)', () => {
+  const by = (n) => MA.DEFAULT_ASSETS.find((a) => a.name === n);
+  const inv = Date.UTC(2026, 0, 14, 15, 45) / 1000, ver = Date.UTC(2026, 6, 14, 14, 45) / 1000; // 15:45 em Londres
+  assert.match(MA.setups.fixingBlock(by('EURUSD'), inv), /fixing de Londres .* das 12:30 às 13:30 \(Brasília\)/);
+  assert.match(MA.setups.fixingBlock(by('XAUUSD'), ver), /das 11:30 às 12:30/);
+  assert.equal(MA.setups.fixingBlock(by('EURJPY'), inv), null, 'sem USD');
+  assert.equal(MA.setups.fixingBlock(by('EURUSD'), inv + 3600), null, '16:45 já liberou');
+  assert.equal(MA.setups.fixingBlock(by('EURUSD'), inv - 1800), null, '15:15 ainda não');
+});
+
 test('ETFs só gastam consulta no pregão americano', () => {
   const { marketOpen } = require('../scripts/scan.js');
   const qqq = MA.DEFAULT_ASSETS.find((a) => a.name === 'NAS100'), eur = MA.DEFAULT_ASSETS.find((a) => a.name === 'EURUSD');
@@ -274,9 +298,9 @@ test('NAS100/US30 na escala do índice: proporção do último fechamento antes 
   const r = MA.setups.summarize(conv.asset, MA.setups.analyzeAsset(conv.asset, conv.data, Object.assign(structuredClone(MA.DEFAULT_SETTINGS), { asiaSignals: true }), NOW));
   assert.deepEqual(r, nas);
   // mesma data: não consulta o Yahoo de novo; Yahoo fora do ar: fica com a anterior
-  const n = log.yahoo.length;
+  const semVix = () => log.yahoo.filter((u) => !u.includes('VIX')).length, n = semVix();
   await runScan({ dir, key: 'k', topic: '', fetchFn: fakeFetch(log, NOW + 1800), now: NOW + 1800, throttle: noThrottle, log: quiet });
-  assert.equal(log.yahoo.length, n);
+  assert.equal(semVix(), n);
   const { fatores } = require('../scripts/scan.js'), fora = async () => { throw new Error('fora do ar'); };
   assert.deepEqual((await fatores(fora, MA.DEFAULT_ASSETS, out.fator, NOW + 86400, quiet)).NAS100, out.fator.NAS100);
   assert.equal((await fatores(fora, MA.DEFAULT_ASSETS, undefined, NOW, quiet)).NAS100.k, 41.09);

@@ -12,8 +12,8 @@ async function runIA({ dir, alvo, key, now = Math.floor(Date.now() / 1000) }) {
   if (!key) throw new Error('Falta o secret GEMINI_KEY no GitHub.');
   const scan = readJson(path.join(dir, 'scan.json'), null);
   if (!scan) throw new Error('Ainda não há varredura salva.');
-  const settings = Object.assign(structuredClone(MA.DEFAULT_SETTINGS), { asiaSignals: true, geminiKey: key,
-    news: scan.calendario && scan.calendario.eventos }); // a IA recebe o calendário econômico do ativo
+  const settings = Object.assign(structuredClone(MA.DEFAULT_SETTINGS), { asiaSignals: false, geminiKey: key,
+    news: scan.calendario && scan.calendario.eventos, vix: scan.vix }); // a IA recebe o calendário econômico do ativo
   const analisa = (name) => {
     const v = readJson(path.join(dir, 'velas', name + '.json'), null);
     if (!v) throw new Error('Sem velas salvas para ' + name);
