@@ -1,6 +1,6 @@
 # Analisador de Mercado (web)
 
-Uma página web sem login. Uma **varredura automática** roda no GitHub a cada 30 minutos: baixa as cotações,
+Uma página web sem login. Uma **varredura automática** roda no GitHub (a cada 15 min na abertura de Londres, a cada 30 min depois): baixa as cotações,
 calcula a análise dos 12 ativos e salva o resultado. Quando aparece uma **ENTRADA**, chega uma notificação no
 celular (app ntfy). O site (https://bryanbarbosabb.github.io/Trade-Analyser/) só mostra o que foi salvo, por isso
 **PC e celular veem exatamente o mesmo resultado**. Tocando num ativo, abre o gráfico com zonas, suportes e
@@ -11,7 +11,7 @@ resistências, entrada, SL e TP. Embaixo do painel fica o **histórico de sinais
 ## Varredura automática (GitHub Actions)
 | Item | Como é |
 |---|---|
-| Quando roda | A cada 30 min, do domingo à noite até sexta, das **08:00 às 03:00** de Brasília (nada entre 03:00 e 08:00). Horários em `scripts/agenda.js`. |
+| Quando roda | Segunda a sexta: a cada **15 min das 04:00 às 07:45** (abertura de Londres, toda vela M15) e a cada **30 min das 08:00 às 17:30** de Brasília. Horários em `scripts/agenda.js` (escolha do `scripts/lab13.js`). |
 | Como garante o horário | O cron do GitHub atrasa e pula horários. Por isso cada rodada, ao terminar, espera o próximo horário e dispara a seguinte (uma "corrente"). Um cron de hora em hora só religa a corrente se ela cair. Rodadas "Cancelled" na lista de Actions são normais: são reservas que não foram necessárias. |
 | Ásia | Das 21:00 às 03:00 de Brasília, a sessão da Ásia também gera ENTRADA e notificação, marcada **"ÁSIA (não validado)"**: no backtest MT5 ela perdeu no treino (−0,20R/trade) e ganhou no teste (+0,15R). Ligado por `asiaSignals` (scripts/scan.js e js/app.js). |
 | Arquivo | `.github/workflows/varredura.yml` → `node scripts/scan.js` |
@@ -135,6 +135,30 @@ Base: ENTRADA com fixing e VIX (lab7). Limiares definidos antes de rodar.
 
 - Com os três filtros: cerca de 0,3 a 0,4 ENTRADA por dia útil, 6 de 7 semestres melhores que a base.
 - O gatilho barrado só pelo horário (J) vira POSSÍVEL ENTRADA, com o motivo. Os filtros não salvam a POSSÍVEL ENTRADA, que continua negativa (lab8b).
+### Terceira rodada e auditoria (01/12/2026, `scripts/lab12.js`, `lab12b.js`, `lab13.js`)
+
+Regra definida antes de rodar: o filtro entra só se melhora a média em R no treino **e** no teste, mantém ≥ 50% dos sinais e melhora em ≥ 4 de 7 semestres.
+
+| Ideia | Treino | Teste | Semestres | Resultado |
+|---|---|---|---|---|
+| Produção (antes) | +0,092R | +0,296R | — | — |
+| EXT: preço esticado (D1 > 2,5 ATR da EMA20, a favor) | +0,199R | +0,326R | 5/7 | **aprovada** (também com 2 e 3 ATR) |
+| STOP: stop menor que o ATR(14) do M15 | +0,093R | +0,345R | 4/7 | **aprovada** |
+| **EXT + STOP** | **+0,190R** | **+0,384R** | **7/7** | **em produção** (também sem POSSÍVEL) |
+| Momento D1 20/60 dias, volatilidade, número redondo, dia esgotado, força em 3 prazos ou com folga | — | — | ≤ 3/7 | reprovadas |
+| Eficiência da tendência H1 | +0,203R | +0,613R | 4/7 | reprovada (corta 57% dos sinais) |
+
+Agenda (`lab13.js`, sinais com todos os filtros pela vela do gatilho): 04:00–08:00 de Brasília +0,514R treino / +0,841R teste, e nenhuma varredura olhava esse horário; :00/:30 das 08–18 h +0,097R / +0,316R; :15/:45 das 08–18 h −0,037R / −0,446R. A agenda passou a varrer a cada 15 min das 04:00 às 07:45 e a cada 30 min depois.
+
+Correções da auditoria:
+- As velas de sábado e domingo da Twelve Data saem, porque o MT5 do backtest não tem. Elas baixavam o ATR e criavam níveis falsos na segunda.
+- A força das moedas é calculada com o H1 de todos os pares buscado antes, todos na mesma hora fechada, como no laboratório.
+- Velas velhas (ETF fora do pregão, busca que falhou) não geram aviso.
+- Um alerta só é marcado como enviado se o ntfy ou o Telegram responderam. Se nenhum respondeu, tenta de novo na próxima varredura.
+- Uma ENTRADA já avisada que alterna com POSSÍVEL não avisa de novo.
+
+Ainda diferente do backtest: o D1 da Twelve Data fecha às 00:00 UTC e o do MT5 às 21/22 UTC.
+
 - Contra o fluxo (força das moedas ou DXY contra a operação) não sai nem como POSSÍVEL ENTRADA: essas perderam −0,087R no treino e −0,094R no teste por operação, e os gatilhos de ENTRADA barrados por isso −0,256R/−0,032R (`scripts/lab11.js`).
 - Taxa de acerto × lucro (`scripts/lab10.js`): alvo de 0,5R acerta 69% e alvo de 1R 49%, mas os dois perdem dinheiro; o TP3 acerta 33–36% e é o único bem positivo (precisa de 29% para empatar). Pior sequência no histórico: 14 stops seguidos.
 - Baixar o score mínimo para 70 ou 65 com os filtros piorou o teste (+0,212R e +0,120R; lab8c). Fica em 75.
@@ -183,6 +207,6 @@ Leitura: nenhuma variante de POSSÍVEL ENTRADA (por score, por trava, por caminh
 
 ## Testes
 ```
-node --test tests/engine.test.js tests/scan.test.js   # motor + varredura automática (56 testes)
+node --test tests/engine.test.js tests/scan.test.js   # motor + varredura automática (60 testes)
 node scripts/smoke.js SUA_CHAVE XAUUSD  # análise com dados reais no terminal
 ```

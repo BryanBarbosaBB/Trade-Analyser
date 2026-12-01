@@ -75,6 +75,7 @@ async function telegram(fetchFn, tg, text) {
 
 const horaBR = (t) => new Date(t * 1000).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 /* Chave do controle de avisos: ATIVO|setup|direção (ENTRADA) ou P|ATIVO|setup|direção (POSSÍVEL ENTRADA). */
+const RAPIDA_MAX = 6; // ativos na varredura rápida (cota da Twelve Data: scripts/agenda.js)
 const POSS_PAUSA = 2 * 3600; // POSSÍVEL ENTRADA do mesmo ativo/setup/direção: no máximo um aviso a cada 2 h (o gatilho pisca)
 const assetOfKey = (k) => (k.startsWith('P|') ? k.split('|')[1] : k.split('|')[0]);
 
@@ -160,7 +161,6 @@ async function dxyHoje(fetchFn, prev, now, log) {
 }
 
 const { summarize } = MA.setups;
-const { slotsPassados } = require('./agenda.js');
 
 /* O limite de 8 consultas/min faz a varredura durar até ~3 min: começa por quem está mais perto de uma ENTRADA
    (D1 e H4 alinhados na última varredura, depois maior score), para o aviso dele sair primeiro. */
@@ -174,7 +174,7 @@ function scanOrder(assets, prevAssets) {
   return assets.map((a, i) => ({ a, i, k: rank(a) })).sort((x, y) => y.k - x.k || x.i - y.i).map((x) => x.a);
 }
 
-async function runScan({ dir, key, topic, tg, fetchFn = fetch, now = Math.floor(Date.now() / 1000), throttle = makeThrottle(), log = console.log }) {
+async function runScan({ dir, key, topic, tg, fetchFn = fetch, now = Math.floor(Date.now() / 1000), throttle = makeThrottle(), log = console.log, modo = 'completa' }) {
   if (!key) throw new Error('Falta a chave da Twelve Data (secret TD_KEY).');
   fs.mkdirSync(path.join(dir, 'velas'), { recursive: true });
   const prev = readJson(path.join(dir, 'scan.json'), {});
@@ -191,58 +191,85 @@ async function runScan({ dir, key, topic, tg, fetchFn = fetch, now = Math.floor(
     forca: {},
   };
   settings.dxy = out.dxy;
-  /* força das moedas (js/macro.js): velas H1 de cada par, a mais nova que houver (desta rodada ou da anterior).
-     Guarda a usada em cada ativo para o site refazer a mesma análise. */
-  const h1 = {};
-  for (const p of MA.macro.FXP) { const v = readJson(path.join(dir, 'velas', p + '.json'), {}); if (v.H1) h1[p] = unpack(v.H1); }
+  /* Varredura rápida (:15 e :45, scripts/agenda.js): só M15 dos ativos mais perto de ENTRADA na última varredura
+     (D1 e H4 alinhados, fora de SEM SETUP, maior score primeiro), para nenhuma vela M15 ficar sem análise sem estourar a cota. */
+  const mini = modo === 'rapida';
+  const quentes = new Set(mini ? assets.filter((a) => { const p = (prev.assets || []).find((x) => x.name === a.name);
+    return p && p.status !== 'SEM SETUP' && p.bias && p.bias.D1 !== 'neutro' && p.bias.D1 === p.bias.H4; }).slice(0, RAPIDA_MAX).map((a) => a.name) : []);
+  out.modo = mini ? 'rapida' : 'completa';
   settings.vix = out.vix; // trava de compra arriscada com VIX em alta (js/setups.js)
   settings.news = out.calendario && out.calendario.eventos; // trava de notícia forte (js/news.js)
+  const lidas = {}; // ativo -> velas salvas (sem fim de semana)
+  const salvas = (asset) => {
+    if (!lidas[asset.name]) {
+      const st = readJson(path.join(dir, 'velas', asset.name + '.json'), {});
+      lidas[asset.name] = {};
+      for (const tf of ['M15', 'H1', 'D1']) lidas[asset.name][tf] = MA.data.semFimDeSemana(unpack(st[tf]));
+    }
+    return lidas[asset.name];
+  };
+  async function velasDe(asset, tf, buscar) {
+    let c = salvas(asset)[tf];
+    if (buscar && needsFetch(c, tf, now) && (marketOpen(asset, now) || !c.length)) {
+      try {
+        c = await fetchTD(fetchFn, throttle, key, asset.td, tf, settings.candles[tf], now);
+        out.requests++;
+      } catch (e) {
+        if (!c.length) throw e;
+        out.errors[asset.name] = tf + ': ' + e.message + ' (usando velas anteriores)';
+      }
+    }
+    if (!c.length) throw new Error('sem velas ' + tf);
+    return (salvas(asset)[tf] = c);
+  }
+  /* força das moedas (js/macro.js): primeiro o H1 de todos os pares, depois a força uma vez só, com todos na mesma hora
+     fechada (igual ao scripts/lab8.js). Guarda a usada em cada ativo para o site refazer a mesma análise. */
+  const h1 = {};
+  for (const asset of assets.filter((a) => MA.macro.FXP.includes(a.name))) {
+    try { h1[asset.name] = await velasDe(asset, 'H1', !mini); } catch (e) { /* o erro aparece no ativo, abaixo */ }
+  }
+  settings.forca = MA.macro.strength(h1, 24);
   /* Controle de alertas ("rearmar"): o mesmo ativo/setup/direção fica em silêncio só enquanto continua ENTRADA.
      Se numa varredura ele deixa de ser ENTRADA, o aviso rearma e o próximo gatilho notifica de novo. */
   const active = new Set(), analyzed = new Set();
 
   for (const asset of assets) {
+    if (mini && !quentes.has(asset.name)) { // fica com o resultado da última varredura completa
+      const old = (prev.assets || []).find((a) => a.name === asset.name);
+      if (old) out.assets.push(old);
+      if (prev.forca && prev.forca[asset.name]) out.forca[asset.name] = prev.forca[asset.name];
+      continue;
+    }
     const file = path.join(dir, 'velas', asset.name + '.json');
-    const stored = readJson(file, {});
     const data = {};
     try {
-      for (const tf of ['M15', 'H1', 'D1']) {
-        let c = unpack(stored[tf]);
-        if (needsFetch(c, tf, now) && (marketOpen(asset, now) || !c.length)) {
-          try {
-            c = await fetchTD(fetchFn, throttle, key, asset.td, tf, settings.candles[tf], now);
-            out.requests++;
-          } catch (e) {
-            if (!c.length) throw e;
-            out.errors[asset.name] = tf + ': ' + e.message + ' (usando velas anteriores)';
-          }
-        }
-        if (!c.length) throw new Error('sem velas ' + tf);
-        data[tf] = c;
-      }
+      data.M15 = await velasDe(asset, 'M15', true);
+      data.H1 = await velasDe(asset, 'H1', !mini);
+      data.D1 = await velasDe(asset, 'D1', !mini);
       fs.writeFileSync(file, JSON.stringify({ t: now, M15: pack(data.M15), H1: pack(data.H1), D1: pack(data.D1) }));
       data.H4 = MA.data.resample(data.H1, TF_SEC.H4, TF_SEC.H1, now);
-      if (MA.macro.FXP.includes(asset.name)) h1[asset.name] = data.H1;
-      settings.forca = MA.macro.strength(h1, 24);
       out.forca[asset.name] = settings.forca;
       const conv = MA.data.toIndex(asset, data, (out.fator[asset.name] || {}).k); // NAS100/US30 na escala do índice
       const r = MA.setups.analyzeAsset(conv.asset, conv.data, settings, now);
       const s = summarize(conv.asset, r);
+      // velas velhas (ETF fora do pregão, falha na busca): a última M15 fechou há mais de 30 min. Sem aviso: o preço é antigo.
+      const velho = now - (s.updated + TF_SEC.M15) > 1800;
+      if (velho) s.velho = true;
       out.assets.push(s);
       analyzed.add(asset.name);
-      log(asset.name.padEnd(7), String(s.score).padStart(3), s.status, s.best ? s.best.name + ' ' + s.best.dir : '');
+      log(asset.name.padEnd(7), String(s.score).padStart(3), s.status, s.best ? s.best.name + ' ' + s.best.dir : '', velho ? '(velas velhas)' : '');
 
       const b = s.best, pos = b && b.status === 'POSSÍVEL ENTRADA';
       if (b && (b.status === 'ENTRADA' || pos)) {
-        const k = (pos ? 'P|' : '') + asset.name + '|' + b.name + '|' + b.dir;
+        const kE = asset.name + '|' + b.name + '|' + b.dir, k = (pos ? 'P|' : '') + kE;
         active.add(k);
         const ultimo = pos && prev.ultimoP && prev.ultimoP[k];
         if (!out.alerted[k] && ultimo && now - ultimo < POSS_PAUSA) out.alerted[k] = ultimo; // avisada há pouco: fica quieta
-        if (!out.alerted[k]) {
-          if (pos) out.ultimoP[k] = now;
-          out.alerted[k] = now;
-          out.history.unshift({ t: now, candle: s.updated, asset: asset.name, setup: b.name, dir: b.dir, score: b.score, digits: s.digits, asia: b.asia,
-            entry: b.entry, sl: b.sl, tp1: b.tp1, tp2: b.tp2, tp3: b.tp3, triggered: b.triggered, ...(pos ? { possivel: true, motivo: b.missing } : {}) });
+        if (pos && out.alerted[kE]) active.add(kE); // ENTRADA já avisada que caiu para POSSÍVEL: não avisa de novo nem rearma
+        else if (velho) { /* sem aviso */ }
+        else if (!out.alerted[k]) {
+          const item = { t: now, candle: s.updated, asset: asset.name, setup: b.name, dir: b.dir, score: b.score, digits: s.digits, asia: b.asia,
+            entry: b.entry, sl: b.sl, tp1: b.tp1, tp2: b.tp2, tp3: b.tp3, triggered: b.triggered, ...(pos ? { possivel: true, motivo: b.missing } : {}) };
           const fx = (x) => (x == null ? '—' : x.toFixed(s.digits));
           const title = (b.asia ? 'ÁSIA (não validado) ' : '') + (pos ? 'POSSÍVEL ENTRADA ' : 'ENTRADA ') + b.dir.toUpperCase() + ' ' + asset.name + ' (score ' + b.score + ')';
           const msg = [b.dir.toUpperCase() + ' ' + asset.name + ' @ ' + fx(b.entry) + (asset.proxy ? ' (estimado pelo ' + asset.td + ')' : ''),
@@ -253,6 +280,9 @@ async function runScan({ dir, key, topic, tg, fetchFn = fetch, now = Math.floor(
           const sent = await notify(fetchFn, topic, title, msg, SITE + '?s=' + now + '#' + asset.name, pos ? 4 : 5); // ?s = varredura esperada
           const sentTg = await telegram(fetchFn, tg, title + '\n' + msg + '\n' + SITE + '#' + asset.name);
           log('  ->', pos ? 'POSSÍVEL ENTRADA' : 'ENTRADA', 'alerta', sent ? 'enviado' : 'NÃO enviado', tg && tg.token ? '| Telegram ' + (sentTg ? 'enviado' : 'NÃO enviado') : '');
+          // só marca como avisado se chegou em algum canal (sem canal configurado, como nos testes, marca igual)
+          if (sent || sentTg || !(topic || (tg && tg.token))) { out.alerted[k] = now; if (pos) out.ultimoP[k] = now; out.history.unshift(item); }
+          else log('  -> nenhum canal respondeu: tenta de novo na próxima varredura');
         }
       }
     } catch (e) {
@@ -260,6 +290,7 @@ async function runScan({ dir, key, topic, tg, fetchFn = fetch, now = Math.floor(
       log(asset.name.padEnd(7), 'ERRO', e.message);
       const old = (prev.assets || []).find((a) => a.name === asset.name);
       if (old) out.assets.push(Object.assign({}, old, { stale: true }));
+      if (prev.forca && prev.forca[asset.name]) out.forca[asset.name] = prev.forca[asset.name];
     }
   }
   // rearma: sinal avisado que não está mais em ENTRADA num ativo analisado nesta rodada (ativo com erro não rearma)
@@ -269,7 +300,7 @@ async function runScan({ dir, key, topic, tg, fetchFn = fetch, now = Math.floor(
   // consultas gastas no dia UTC (os botões do site usam só o que sobra da varredura automática)
   const hoje = new Date(now * 1000).toISOString().slice(0, 10);
   if (prev.uso && prev.uso.dia === hoje) out.uso = { dia: hoje, n: prev.uso.n + out.requests };
-  else out.uso = { dia: hoje, n: out.requests + (prev.t && !prev.uso ? slotsPassados(now) * 17 : 0) };
+  else out.uso = { dia: hoje, n: out.requests };
   fs.writeFileSync(path.join(dir, 'scan.json'), JSON.stringify(out));
   log('Requisições Twelve Data:', out.requests, '| erros:', Object.keys(out.errors).length);
   return out;
@@ -279,7 +310,9 @@ module.exports = { runScan, fatores, calendario, vixRegime, telegram, horaBR, ne
 
 if (require.main === module) {
   const dir = process.argv[2] || 'dados';
-  runScan({ dir, key: process.env.TD_KEY, topic: (process.env.NTFY_TOPIC || '').trim(),
+  // 'auto' (workflow): rápida ou completa conforme o horário (scripts/agenda.js); sem nada (pedido manual): completa
+  const modo = process.argv[3] === 'auto' ? require('./agenda.js').modo(Math.floor(Date.now() / 1000)) : 'completa';
+  runScan({ dir, key: process.env.TD_KEY, topic: (process.env.NTFY_TOPIC || '').trim(), modo,
     tg: { token: (process.env.TELEGRAM_TOKEN || '').trim(), chat: (process.env.TELEGRAM_CHAT || '').trim() } })
     .then((o) => { if (o.assets.length === 0) process.exit(1); })
     .catch((e) => { console.error('ERRO:', e.message); process.exit(1); });

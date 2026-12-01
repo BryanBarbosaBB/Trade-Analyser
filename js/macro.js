@@ -66,5 +66,23 @@
     return null;
   }
 
-  MA.macro = { FXP, strength, exposure, forcaBlock, dxyBlock, horarioBlock };
+  /* lab12 (aprovados pela regra definida antes de rodar; juntos: treino +0,092R → +0,190R, teste +0,296R → +0,384R, 7/7 semestres).
+     Mesmo cálculo do scripts/lab12.js: ATR = média simples do true range; EMA semeada 60 velas antes. */
+  const atrSMA = (c, i, n) => { if (i < n) return null; let s = 0; for (let j = i - n + 1; j <= i; j++) s += Math.max(c[j].h - c[j].l, Math.abs(c[j].h - c[j - 1].c), Math.abs(c[j].l - c[j - 1].c)); return s / n; };
+  const emaSeed = (c, i, n) => { if (i < n * 3) return null; const k = 2 / (n + 1); let e = c[i - n * 3].c; for (let j = i - n * 3 + 1; j <= i; j++) e = c[j].c * k + e * (1 - k); return e; };
+  /* EXT: preço esticado. D1 = velas diárias fechadas (a última é ontem). Corta se ontem fechou a mais de 2,5 ATR(14) além da
+     EMA20 do D1, a favor da operação (compra com preço muito acima da média, venda muito abaixo). */
+  function extBlock(d1, dir) {
+    const i = d1 ? d1.length - 1 : -1, e = emaSeed(d1, i, 20), a = atrSMA(d1, i, 14);
+    if (!e || !a) return null;
+    const x = sgn(dir) * (d1[i].c - e) / a;
+    return x > 2.5 ? 'esticado: o D1 fechou ' + x.toFixed(1).replace('.', ',') + ' ATR ' + (dir === 'compra' ? 'acima' : 'abaixo') + ' da média de 20 dias (limite 2,5); costuma voltar' : null;
+  }
+  /* STOP: stop menor que o ATR(14) do M15 (velas antes da vela do gatilho) = cabe no ruído normal. */
+  function stopBlock(m15, R) {
+    const a = m15 ? atrSMA(m15, m15.length - 2, 14) : null;
+    return a && R < a ? 'stop curto demais (' + (R / a).toFixed(2).replace('.', ',') + ' do ATR do M15): o ruído normal costuma pegar' : null;
+  }
+
+  MA.macro = { FXP, strength, exposure, forcaBlock, dxyBlock, horarioBlock, extBlock, stopBlock };
 })(globalThis.MA = globalThis.MA || {});

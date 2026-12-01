@@ -1,4 +1,4 @@
-# Varredura automática a cada 30 min, de domingo à noite até sexta (horários em scripts/agenda.js):
+# Varredura automática de segunda a sexta, 04:00–17:30 de Brasília (horários em scripts/agenda.js):
 #   08:00–17:30 Brasília (Londres/NY) e 18:00–03:00 Brasília (Ásia: sinais "não validados"). Nada entre 03:00 e 08:00.
 #   ~650 consultas/dia (limite grátis da Twelve Data: 800).
 #
@@ -68,7 +68,7 @@ jobs:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT: ${{ secrets.TELEGRAM_CHAT }}
-        run: node scripts/scan.js dados
+        run: node scripts/scan.js dados auto
 
       - name: Salva no ramo dados
         if: steps.hora.outputs.varrer == 'true'

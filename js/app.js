@@ -1,5 +1,5 @@
 /* Interface: painel e detalhe do ativo. Sem login.
-   A varredura roda sozinha no GitHub Actions a cada 30 min (scripts/scan.js) e salva no ramo `dados`.
+   A varredura roda sozinha no GitHub Actions (horários em scripts/agenda.js; scripts/scan.js) e salva no ramo `dados`.
    O site lê esses dados, então PC e celular mostram o mesmo resultado.
    "Varrer agora" e a IA pedem à nuvem para rodar na hora: nenhuma chave fica no site, e o resultado vale para todos os aparelhos. */
 (function (MA) {
@@ -9,7 +9,7 @@
 
   const REPO = 'BryanBarbosaBB/Trade-Analyser', BRANCH = 'dados';
   const RELOAD_MS = 5 * 60 * 1000;
-  const SCHEDULE = 'automática a cada 30 min, das 08:00 às 03:00 de Brasília, de domingo à noite até sexta';
+  const SCHEDULE = 'automática de segunda a sexta: a cada 15 min das 04:00 às 07:45 (abertura de Londres) e a cada 30 min das 08:00 às 17:30 de Brasília';
 
   const settings = structuredClone(MA.DEFAULT_SETTINGS);
   settings.asiaSignals = false; // igual à varredura (scripts/scan.js): sem sinais na Ásia
@@ -253,7 +253,7 @@
           (e ? '<small class="err">' + esc(e) + '</small>' : '') + '</div>' +
         '<div class="c-score score">' + r.score + '<span class="bar"><i style="width:' + r.score + '%"></i></span></div>' +
         '<div class="c-status">' + badge(r.status) + (b && b.asia ? ' <small class="warn-txt">Ásia</small>' : '') + '</div>' +
-        '<div class="c-time time">' + MA.chart.fmtTime(r.updated + MA.data.TF_SEC.M15) + (r.stale ? ' <span class="err">(antigo)</span>' : '') + '</div></div>';
+        '<div class="c-time time">' + MA.chart.fmtTime(r.updated + MA.data.TF_SEC.M15) + (r.stale || r.velho ? ' <span class="err">(antigo)</span>' : '') + '</div></div>';
     }).join('');
   }
 
@@ -288,7 +288,7 @@
           (e[2] === 'H' ? 'alto' : 'médio') + '</td><td>' + esc(e[3]) + (trava ? ' <b class="down">· travando ENTRADA</b>' : '') + '</td><td><small>' + esc(afeta.join(', ')) + '</small></td></tr>';
       }).join('') + '</table></div>'
       : '<p class="muted">Nenhuma notícia de impacto alto ou médio nas próximas 24 h para as moedas acompanhadas.</p>') +
-      '<p class="muted">Horários de Brasília (calendário do Forex Factory, atualizado a cada 3 h). Notícia de impacto <b class="down">alto</b> trava ENTRADA e POSSÍVEL ENTRADA dos ativos daquela moeda de 30 min antes até 30 min depois: o preço costuma saltar e bater o stop. Ouro, NAS100 e US30 seguem as notícias do USD. Essa trava não tem backtest (não há histórico de notícias), é proteção de risco. Também sem ENTRADA nos pares com USD e no ouro das 15:30 às 16:30 de Londres (fixing), sem compra arriscada com o VIX 10% acima da média, contra a força das moedas, contra o dólar (DXY), comprando EUR/GBP das 04h às 09h ou comprando dólar das 10h às 14h (Brasília): todas melhoraram o histórico de 3,5 anos. Sinal contra a força das moedas ou contra o dólar não sai nem como POSSÍVEL ENTRADA.</p>';
+      '<p class="muted">Horários de Brasília (calendário do Forex Factory, atualizado a cada 3 h). Notícia de impacto <b class="down">alto</b> trava ENTRADA e POSSÍVEL ENTRADA dos ativos daquela moeda de 30 min antes até 30 min depois: o preço costuma saltar e bater o stop. Ouro, NAS100 e US30 seguem as notícias do USD. Essa trava não tem backtest (não há histórico de notícias), é proteção de risco. Também sem ENTRADA nos pares com USD e no ouro das 15:30 às 16:30 de Londres (fixing), sem compra arriscada com o VIX 10% acima da média, contra a força das moedas, contra o dólar (DXY), comprando EUR/GBP das 04h às 09h, comprando dólar das 10h às 14h (Brasília), com o preço esticado (D1 a mais de 2,5 ATR da média de 20 dias) ou com stop menor que o ATR do M15: todas melhoraram o histórico de 3,5 anos. Sinal contra a força das moedas ou contra o dólar não sai nem como POSSÍVEL ENTRADA.</p>';
   }
 
   /* Ranking da força das moedas (24 h) da última varredura. */

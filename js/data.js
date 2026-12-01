@@ -26,6 +26,13 @@
     return Math.floor(Date.parse(iso) / 1000);
   }
 
+  /* A Twelve Data manda velas de sábado e domingo (preço quase parado) para moedas e ouro; o histórico do MT5, usado para
+     validar tudo, não tem. Elas baixavam o ATR e criavam níveis falsos na segunda. Tira as velas com o mercado fechado
+     (mesma janela de MA.an.sessions: sexta 21:00 UTC até domingo 21:00 UTC). Nenhum ativo ligado opera no fim de semana. */
+  function semFimDeSemana(c) {
+    return c.filter((k) => { const d = new Date(k.t * 1000), dow = d.getUTCDay(), h = d.getUTCHours(); return !(dow === 6 || (dow === 0 && h < 21) || (dow === 5 && h >= 21)); });
+  }
+
   /* Converte resposta da API e descarta a vela ainda aberta. */
   function parse(json, tf, nowSec = Date.now() / 1000) {
     if (!json || json.status === 'error') {
@@ -37,7 +44,7 @@
       t: parseTime(v.datetime), o: +v.open, h: +v.high, l: +v.low, c: +v.close,
     })).filter((k) => [k.o, k.h, k.l, k.c].every(Number.isFinite));
     c.sort((a, b) => a.t - b.t);
-    const dedup = c.filter((k, i) => i === 0 || k.t !== c[i - 1].t);
+    const dedup = semFimDeSemana(c.filter((k, i) => i === 0 || k.t !== c[i - 1].t));
     while (dedup.length && dedup[dedup.length - 1].t + TF_SEC[tf] > nowSec) dedup.pop();
     return dedup;
   }
@@ -165,5 +172,5 @@
     return { M15, H1, H4, D1, source: 'Twelve Data' };
   }
 
-  MA.data = { parse, resample, toIndex, needsFetch, marketOpen, isDayLimit, isFresh, getAll, clearCache, TF_SEC };
+  MA.data = { parse, semFimDeSemana, resample, toIndex, needsFetch, marketOpen, isDayLimit, isFresh, getAll, clearCache, TF_SEC };
 })(globalThis.MA = globalThis.MA || {});

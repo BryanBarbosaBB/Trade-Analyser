@@ -17,8 +17,12 @@ function fakeSeries(symbol, interval, size, now) {
   const step = STEP[interval], last = Math.floor(now / step) * step;
   let p = 100;
   const values = [];
+  // horários sem fim de semana (o mercado real e o MT5 não têm; MA.data.parse tira os que a Twelve Data manda)
+  const fds = (t) => { const d = new Date(t * 1000), w = d.getUTCDay(), h = d.getUTCHours(); return w === 6 || (w === 0 && h < 21) || (w === 5 && h >= 21); };
+  const tempos = [];
+  for (let t = last; tempos.length < size; t -= step) if (interval === '1day' ? ![0, 6].includes(new Date(t * 1000).getUTCDay()) : !fds(t)) tempos.unshift(t);
   for (let i = size - 1; i >= 0; i--) {
-    const t = last - i * step, o = p;
+    const t = tempos[size - 1 - i], o = p;
     p = Math.max(1, p * (1 + (rnd() - 0.48) * 0.004 * Math.sqrt(step / 900)));
     const iso = new Date(t * 1000).toISOString();
     values.push({ datetime: interval === '1day' ? iso.slice(0, 10) : iso.slice(0, 19).replace('T', ' '),
@@ -47,7 +51,7 @@ function fakeFetch(log, now) {
 }
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'scan-'));
-const quiet = () => {};
+const quiet = process.env.DBG ? console.log : () => {};
 const noThrottle = async () => {};
 
 test('needsFetch: só busca quando uma vela nova pode ter fechado', () => {
@@ -362,16 +366,18 @@ test('falta do gatilho RSI: diz exatamente o que precisa acontecer', () => {
 test('orçamento: um dia inteiro no agendamento do workflow cabe nas 800 consultas da Twelve Data', async () => {
   const dir = tmp(), log = { td: [], ntfy: [] };
   const day = Date.UTC(2026, 10, 18) / 1000; // quarta 00:00 UTC
-  const { isSlot } = require('../scripts/agenda.js');
-  // véspera às 23:30 (última rodada da noite anterior) para começar com velas salvas; depois, os horários da agenda
-  const runs = [day - 1800];
-  for (let t = day; t < day + 86400; t += 1800) if (isSlot(t)) runs.push(t + 90);
+  const { isSlot, modo, custoRestante } = require('../scripts/agenda.js');
+  // véspera às 20:45 UTC (última rodada do dia anterior) para começar com velas salvas; depois, os horários da agenda
+  const runs = [day - 3 * 3600 - 900];
+  for (let t = day; t < day + 86400; t += 900) if (isSlot(t)) runs.push(t + 90);
   let total = 0;
   for (const [i, now] of runs.entries()) {
-    const o = await runScan({ dir, key: 'k', topic: '', fetchFn: fakeFetch(log, now), now, throttle: noThrottle, log: quiet });
+    const o = await runScan({ dir, key: 'k', topic: '', fetchFn: fakeFetch(log, now), now, throttle: noThrottle, log: quiet, modo: modo(now) });
     if (i > 0) total += o.requests;
   }
-  console.log('consultas no dia:', total); assert.ok(total < 720, 'consultas no dia: ' + total);
+  console.log('consultas no dia:', total, '| varreduras:', runs.length - 1, '| reserva estimada:', custoRestante(day));
+  assert.ok(total < 720, 'consultas no dia: ' + total);
+  assert.ok(custoRestante(day) >= total && custoRestante(day) <= 760, 'estimativa de custo cobre o real: ' + custoRestante(day));
 });
 
 test('sinais da Ásia: só com asiaSignals, sempre marcados; o padrão (robô) não muda', () => {
@@ -391,44 +397,42 @@ test('sinais da Ásia: só com asiaSignals, sempre marcados; o padrão (robô) n
   assert.ok(asiaSeen >= 0);
 });
 
-test('agenda: horários de Brasília 08:00–03:00, de domingo à noite até sexta', () => {
-  const { isSlot } = require('../scripts/agenda.js');
+test('agenda: 04:00–07:45 de Brasília a cada 15 min, 08:00–17:30 a cada 30 min, de segunda a sexta (lab13)', () => {
+  const { isSlot, modo } = require('../scripts/agenda.js');
   const brt = (dia, h, m = 0) => Date.UTC(2026, 10, dia, h + 3, m) / 1000; // dia 22/11/2026 = domingo
-  assert.equal(isSlot(brt(22, 17, 30)), false, 'domingo à tarde não');
-  assert.equal(isSlot(brt(22, 18)), true, 'domingo 18:00');
-  assert.equal(isSlot(brt(22, 23, 30)), true);
-  assert.equal(isSlot(brt(23, 2, 30)), true);
-  assert.equal(isSlot(brt(23, 3)), true, 'última da madrugada 03:00');
-  assert.equal(isSlot(brt(23, 3, 30)), false);
-  assert.equal(isSlot(brt(23, 7, 30)), false);
-  assert.equal(isSlot(brt(23, 8)), true, 'começa 08:00');
-  assert.equal(isSlot(brt(23, 8, 15)), false, 'só :00 e :30');
-  assert.equal(isSlot(brt(26, 23, 30)), true, 'quinta 23:30');
-  assert.equal(isSlot(brt(27, 3)), true, 'sexta 03:00');
+  assert.equal(isSlot(brt(22, 18)), false, 'domingo à noite não (Ásia desligada)');
+  assert.equal(isSlot(brt(23, 2, 30)), false, 'madrugada não');
+  assert.equal(isSlot(brt(23, 3, 45)), false);
+  assert.equal(isSlot(brt(23, 4)), true, 'começa 04:00 (abertura de Londres)');
+  assert.equal(isSlot(brt(23, 4, 15)), true, 'abertura de Londres a cada 15 min');
+  assert.equal(isSlot(brt(23, 7, 45)), true);
+  assert.equal(isSlot(brt(23, 4, 10)), false);
+  assert.equal(isSlot(brt(23, 8, 15)), false, 'depois das 08:00 só :00 e :30');
   assert.equal(isSlot(brt(27, 17, 30)), true, 'sexta 17:30');
-  assert.equal(isSlot(brt(27, 18)), false, 'sexta à noite não');
+  assert.equal(isSlot(brt(27, 17, 45)), false);
   assert.equal(isSlot(brt(28, 12)), false, 'sábado não');
-  let n = 0; for (let t = brt(22, 0); t < brt(29, 0); t += 1800) n += isSlot(t); // semana inteira
-  assert.equal(n, 5 * 39, '39 varreduras por dia útil (20 de dia + 19 à noite)');
+  assert.equal(modo(brt(23, 9, 16)), 'completa');
+  let n = 0; for (let t = brt(22, 0); t < brt(29, 0); t += 900) n += isSlot(t); // semana inteira
+  assert.equal(n, 5 * 36, '36 varreduras por dia útil (16 + 20)');
 });
 
 test('agenda: a corrente varre cada horário uma vez e nunca para', () => {
   const { deveVarrer, espera, isSlot } = require('../scripts/agenda.js');
   const brt = (dia, h, m = 0) => Date.UTC(2026, 10, dia, h + 3, m) / 1000;
-  assert.equal(deveVarrer(brt(23, 8, 1), brt(23, 3, 2)), true);
-  assert.equal(deveVarrer(brt(23, 8, 20), brt(23, 8, 2)), false, 'já varrido');
-  assert.equal(deveVarrer(brt(23, 5), 0), false, 'fora do horário');
+  assert.equal(deveVarrer(brt(23, 8, 1), brt(23, 7, 47)), true);
+  assert.equal(deveVarrer(brt(23, 8, 10), brt(23, 8, 2)), false, 'já varrido');
+  assert.equal(deveVarrer(brt(23, 3), 0), false, 'fora do horário');
   // simula a corrente por 2 semanas: cada rodada espera e dispara a próxima (com até 60 s de fila no GitHub)
   let t = brt(22, 12, 7), ultima = 0, varridos = new Set(), rodadas = 0;
   const fim = brt(22, 0) + 14 * 86400;
   while (t < fim) {
-    if (deveVarrer(t, ultima)) { varridos.add(Math.floor(t / 1800) * 1800); ultima = t + 200; t += 200; }
+    if (deveVarrer(t, ultima)) { varridos.add(Math.floor(t / 900) * 900); ultima = t + 200; t += 200; }
     const s = espera(t);
     assert.ok(s > 0 && s <= 5.5 * 3600, 'espera dentro do limite do job: ' + s);
     t += s + 45; rodadas++;
   }
   let esperado = 0;
-  for (let s = brt(22, 12, 30); s < fim - 1800; s += 1800) if (isSlot(s)) { esperado++; assert.ok(varridos.has(s), 'faltou ' + new Date(s * 1000).toISOString()); }
+  for (let s = brt(22, 12, 30); s < fim - 900; s += 900) if (isSlot(s)) { esperado++; assert.ok(varridos.has(s), 'faltou ' + new Date(s * 1000).toISOString()); }
   assert.equal(varridos.size, esperado, 'nenhuma varredura extra');
   assert.ok(rodadas < esperado + 60, 'rodadas: ' + rodadas);
 });
@@ -571,4 +575,68 @@ test('missing: longe do reteste, o texto pede o preço E a vela de confirmação
     }
   }
   console.log('rompimentos longe do reteste:', vistos);
+});
+
+test('lab12: preço esticado no D1 e stop dentro do ruído do M15 travam ENTRADA', () => {
+  const vela = (t, c, amp) => ({ t, o: c, h: c + amp, l: c - amp, c });
+  const plano = Array.from({ length: 80 }, (_, i) => vela(i * 86400, 100, 1));
+  assert.equal(MA.macro.extBlock(plano, 'compra'), null, 'preço na média');
+  const alto = plano.slice(0, 79).concat([vela(79 * 86400, 110, 1)]); // 10 acima da EMA com ATR ~2,2
+  assert.match(MA.macro.extBlock(alto, 'compra'), /^esticado: o D1 fechou .* acima/);
+  assert.equal(MA.macro.extBlock(alto, 'venda'), null, 'esticado para cima não trava a venda');
+  const m15 = Array.from({ length: 40 }, (_, i) => vela(i * 900, 1.1, 0.001)); // ATR 0,002
+  assert.match(MA.macro.stopBlock(m15, 0.0015), /^stop curto demais/);
+  assert.equal(MA.macro.stopBlock(m15, 0.003), null);
+});
+
+test('velas de fim de semana da Twelve Data saem (o MT5 do backtest não tem)', () => {
+  const v = (iso) => ({ datetime: iso, open: '1', high: '1', low: '1', close: '1' });
+  const c = MA.data.parse({ values: [v('2026-11-27 20:00:00'), v('2026-11-27 21:00:00'), v('2026-11-28 10:00:00'), v('2026-11-29 20:00:00'), v('2026-11-29 21:00:00'), v('2026-11-30 08:00:00')] }, 'H1', Date.UTC(2026, 11, 1) / 1000);
+  assert.deepEqual(c.map((k) => new Date(k.t * 1000).toISOString().slice(5, 13)), ['11-27T20', '11-29T21', '11-30T08']);
+  const d = MA.data.parse({ values: [v('2026-11-27'), v('2026-11-28'), v('2026-11-29'), v('2026-11-30')] }, 'D1', Date.UTC(2026, 11, 2) / 1000);
+  assert.deepEqual(d.map((k) => new Date(k.t * 1000).getUTCDay()), [5, 1], 'D1 de sábado e domingo saem');
+});
+
+test('alertas: só marca como avisado se o ntfy respondeu; velas velhas não avisam; ENTRADA que cai para POSSÍVEL não avisa de novo', async () => {
+  const real = MA.setups.analyzeAsset;
+  let st = 'ENTRADA', velha = false;
+  MA.setups.analyzeAsset = (asset, data, s, now) => {
+    const r = real(asset, data, s, now);
+    if (asset.name === 'EURUSD' && r.best) { r.best.status = st; r.status = st; if (st === 'ENTRADA') r.best.missing = []; if (velha) r.updated -= 3600; }
+    return r;
+  };
+  try {
+    // 1) ntfy fora do ar: não marca, não guarda no histórico; na próxima varredura avisa
+    let dir = tmp(), log = { td: [], ntfy: [] }, fora = true;
+    const ff = (now) => { const ok = fakeFetch(log, now); return async (u, o) => (u.startsWith('https://ntfy.sh') && fora ? { ok: false } : ok(u, o)); };
+    const run = (now, extra = {}) => runScan({ dir, key: 'k', topic: 't', fetchFn: ff(now), now, throttle: noThrottle, log: quiet, ...extra });
+    let o = await run(NOW);
+    assert.ok(o.assets.find((x) => x.name === 'EURUSD').best, 'dados sintéticos precisam ter setup no EURUSD');
+    assert.deepEqual(Object.keys(o.alerted).filter((k) => k.includes('EURUSD')), [], 'falhou: não marca');
+    assert.equal(o.history.length, 0);
+    fora = false; o = await run(NOW + 1800);
+    assert.equal(log.ntfy.length, 1); assert.equal(o.history.length, 1, 'avisou na próxima');
+    // 2) ENTRADA avisada que vira POSSÍVEL (ex.: trava de horário) e volta: nenhum aviso a mais
+    st = 'POSSÍVEL ENTRADA'; await run(NOW + 2700);
+    st = 'ENTRADA'; await run(NOW + 3600);
+    assert.equal(log.ntfy.length, 1, 'sem aviso repetido no pisca-pisca ENTRADA/POSSÍVEL');
+    // 3) velas velhas (última M15 de mais de 30 min): sem aviso
+    dir = tmp(); log = { td: [], ntfy: [] }; velha = true;
+    o = await run(NOW);
+    assert.equal(log.ntfy.length, 0, 'velas velhas não avisam');
+    assert.equal(o.assets.find((x) => x.name === 'EURUSD').velho, true);
+  } finally { MA.setups.analyzeAsset = real; }
+});
+
+test('varredura rápida: só M15 dos ativos alinhados de maior score; os outros ficam com o resultado anterior', async () => {
+  const dir = tmp(), log = { td: [], ntfy: [] };
+  const a = await runScan({ dir, key: 'k', topic: '', fetchFn: fakeFetch(log, NOW), now: NOW, throttle: noThrottle, log: quiet });
+  log.td.length = 0;
+  const b = await runScan({ dir, key: 'k', topic: '', fetchFn: fakeFetch(log, NOW + 900), now: NOW + 900, throttle: noThrottle, log: quiet, modo: 'rapida' });
+  assert.equal(b.modo, 'rapida');
+  assert.ok(log.td.every((x) => x.endsWith(' 15min')), 'só M15: ' + log.td.join(', '));
+  const quentes = a.assets.filter((x) => x.status !== 'SEM SETUP' && x.bias && x.bias.D1 !== 'neutro' && x.bias.D1 === x.bias.H4).map((x) => x.name);
+  assert.ok(log.td.length <= Math.min(6, quentes.length));
+  assert.equal(b.assets.length, a.assets.length);
+  for (const x of b.assets) if (!b.assets.length || !quentes.slice(0, 6).includes(x.name)) assert.equal(x.updated, a.assets.find((y) => y.name === x.name).updated, x.name + ' ficou com a anterior');
 });

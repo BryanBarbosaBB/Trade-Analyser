@@ -10,12 +10,12 @@
 const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
-const { slotsRestantes, slotsPassados } = require('./agenda.js');
+const { custoRestante, custoPassado } = require('./agenda.js');
 globalThis.MA = globalThis.MA || {};
 if (!globalThis.MA.DEFAULT_ASSETS) require('../js/config.js');
 
 const PEDIDOS = 'trade-analyser-pedidos-k7q2xw', STATUS = 'trade-analyser-status-k7q2xw'; // iguais em js/app.js
-const COTA = 790, POR_SLOT = 17, POR_MANUAL = 30; // consultas da Twelve Data
+const COTA = 790, POR_MANUAL = 30; // consultas da Twelve Data
 const IA_DIA = 40, VELHO = 900, INTERVALO = 60;   // IA por dia; pedido com mais de 15 min é ignorado; 1 varredura manual por minuto
 const dia = (t) => new Date(t * 1000).toISOString().slice(0, 10);
 const readJson = (f, d) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return d; } };
@@ -33,7 +33,7 @@ function parsePedido(txt) {
 /* Consultas já gastas hoje (dia UTC, quando a cota da Twelve Data zera). */
 function gastoHoje(scan, now) {
   if (scan.uso && scan.uso.dia) return scan.uso.dia === dia(now) ? scan.uso.n : 0;
-  return slotsPassados(now) * POR_SLOT; // dados de antes do contador existir
+  return custoPassado(now); // dados de antes do contador existir
 }
 
 /* Decide o que fazer com um pedido: {acao:'executa'|'pronto'|'nega'|'ignora', txt}. */
@@ -41,7 +41,7 @@ function decide(p, msgTime, now, scan, ia) {
   if (!p || now - msgTime > VELHO) return { acao: 'ignora' };
   if (p.tipo === 'varrer') {
     if (scan.t >= msgTime || now - (scan.t || 0) < INTERVALO) return { acao: 'pronto', txt: 'A nuvem acabou de varrer.' };
-    if (gastoHoje(scan, now) + POR_MANUAL + slotsRestantes(now) * POR_SLOT > COTA)
+    if (gastoHoje(scan, now) + POR_MANUAL + custoRestante(now) > COTA)
       return { acao: 'nega', txt: 'Sem cota sobrando hoje na Twelve Data: o resto está reservado para a varredura automática. Zera às 21:00.' };
     return { acao: 'executa' };
   }

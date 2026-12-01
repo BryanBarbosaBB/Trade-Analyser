@@ -255,7 +255,10 @@
     // POSSÍVEL ENTRADA: no histórico essas perderam nos dois períodos (−0,087R treino / −0,094R teste por operação).
     const fluxoTxt = MA.macro ? [MA.macro.forcaBlock(asset, setup.dir, settings.forca), MA.macro.dxyBlock(asset, setup.dir, settings.dxy)].filter(Boolean) : [];
     blocks.push(...fluxoTxt);
-    const hardBlock = newsBlock || fixTxt || vixTxt || fluxoTxt.length; // travas que também impedem POSSÍVEL ENTRADA
+    // lab12: preço esticado no D1 e stop dentro do ruído do M15 (também sem POSSÍVEL: são operações ruins de saída)
+    const qualTxt = MA.macro && ctx.data ? [MA.macro.extBlock(ctx.data.D1, setup.dir), setup.triggered ? MA.macro.stopBlock(ctx.data.M15, plan.R) : null].filter(Boolean) : [];
+    blocks.push(...qualTxt);
+    const hardBlock = newsBlock || fixTxt || vixTxt || fluxoTxt.length || qualTxt.length; // travas que também impedem POSSÍVEL ENTRADA
     // trava leve (lab8): horário de cada moeda; o gatilho pode virar POSSÍVEL ENTRADA
     const horaTxt = MA.macro && MA.macro.horarioBlock(asset, setup.dir, ctx.now);
     if (horaTxt) blocks.push(horaTxt);
@@ -298,7 +301,7 @@
   /* Igual a analyzeAsset, mas recebe as análises por timeframe já prontas (o backtest reaproveita H1/H4/D1). */
   function analyzeFromTF(asset, tf, data, settings, nowSec) {
     const news = MA.news && settings.news ? MA.news.forAsset(settings.news, asset, nowSec) : null;
-    const ctx = { tf, price: tf.M15.price, period: MA.an.periodLevels(data.D1, nowSec), session: MA.an.sessions(nowSec), news, now: nowSec };
+    const ctx = { tf, price: tf.M15.price, period: MA.an.periodLevels(data.D1, nowSec), session: MA.an.sessions(nowSec), news, now: nowSec, data };
     const candidates = [];
     for (const dir of ['compra', 'venda']) {
       for (const fn of [setupPullback, setupBreakout]) {
