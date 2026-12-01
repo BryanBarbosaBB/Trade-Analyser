@@ -17,6 +17,8 @@
       horario_utc: new Date(r.updated * 1000).toISOString(),
       sessao: r.session.label,
       vix: r.vix || 'indisponível',
+      dolar_dxy: r.dxy || 'indisponível',
+      forca_das_moedas_24h: r.forca || 'indisponível',
       tendencia: Object.fromEntries(Object.entries(r.bias).map(([k, v]) => [k, { vies: v.dir, estrutura: v.structure, adx: round(v.adx, 1) }])),
       rsi: { H1: round(r.rsi.H1, 1), M15: round(r.rsi.M15, 1) },
       atr: { H1: round(r.atr.H1, d), M15: round(r.atr.M15, d) },

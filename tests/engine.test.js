@@ -1,7 +1,7 @@
 /* Testes do motor (rodar: node --test tests/) */
 const test = require('node:test');
 const assert = require('node:assert/strict');
-for (const f of ['config', 'indicators', 'data', 'analysis', 'risk', 'news', 'setups', 'ai']) require('../js/' + f + '.js');
+for (const f of ['config', 'indicators', 'data', 'analysis', 'risk', 'news', 'macro', 'setups', 'ai']) require('../js/' + f + '.js');
 const MA = globalThis.MA;
 
 const close = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) <= eps, `${a} != ${b}`);

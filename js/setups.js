@@ -252,6 +252,9 @@
     if (fixTxt) blocks.push(fixTxt);
     if (vixTxt) blocks.push(vixTxt);
     const hardBlock = newsBlock || fixTxt || vixTxt; // travas que também impedem POSSÍVEL ENTRADA
+    // travas leves do lab8 (js/macro.js): força das moedas, dólar (DXY) e horário; o gatilho pode virar POSSÍVEL ENTRADA
+    if (MA.macro) for (const txt of [MA.macro.forcaBlock(asset, setup.dir, settings.forca), MA.macro.dxyBlock(asset, setup.dir, settings.dxy),
+      MA.macro.horarioBlock(asset, setup.dir, ctx.now)]) if (txt) blocks.push(txt);
     let status = 'SEM SETUP';
     // na Ásia a sessão vale como se fosse Londres/NY para o score mínimo (igual ao teste do backtest)
     const entryScore = asia ? score + 10 - ses.pts : score;
@@ -308,7 +311,7 @@
       rsi: { H1: lastValid(tf.H1.ind.rsi), M15: lastValid(tf.M15.ind.rsi) },
       atr: { H1: tf.H1.atr, M15: tf.M15.atr },
       divergence: { H1: tf.H1.divergence, H4: tf.H4.divergence },
-      session: ctx.session, period: ctx.period, tf, best, candidates, news, vix: settings.vix || null,
+      session: ctx.session, period: ctx.period, tf, best, candidates, news, vix: settings.vix || null, forca: settings.forca || null, dxy: settings.dxy || null,
       status: best ? best.status : 'SEM SETUP', score: best ? best.score : 0,
     };
   }

@@ -66,6 +66,7 @@ test('varredura: grava resumo e velas, e o site reproduz a mesma análise', asyn
   assert.deepEqual(out.errors, {});
   const saved = JSON.parse(fs.readFileSync(path.join(dir, 'scan.json'), 'utf8'));
   assert.equal(saved.t, NOW);
+  assert.deepEqual(Object.keys(saved.forca.EURUSD).sort(), ['AUD', 'CAD', 'EUR', 'GBP', 'JPY', 'USD'], 'força das moedas guardada por ativo');
 
   // o que o site faz (js/app.js fullResult): refaz a análise com as velas salvas e o horário da varredura
   for (const s of saved.assets) {
@@ -74,7 +75,9 @@ test('varredura: grava resumo e velas, e o site reproduz a mesma análise', asyn
     const data = { M15: un(v.M15), H1: un(v.H1), D1: un(v.D1) };
     assert.ok(data.M15.at(-1).t + 900 <= NOW, 'vela aberta descartada');
     data.H4 = MA.data.resample(data.H1, 14400, 3600, saved.t);
-    const r = MA.setups.analyzeAsset(MA.DEFAULT_ASSETS.find((a) => a.name === s.name), data, MA.DEFAULT_SETTINGS, saved.t);
+    const site = Object.assign({}, MA.DEFAULT_SETTINGS, { forca: saved.forca[s.name], dxy: saved.dxy, vix: saved.vix }); // como em js/app.js
+    const r = MA.setups.analyzeAsset(MA.DEFAULT_ASSETS.find((a) => a.name === s.name), data, site, saved.t);
+    if (!s.proxy) assert.deepEqual(r.best ? r.best.missing : null, s.best ? s.best.missing : null, s.name); // NAS100/US30: escala testada à parte
     assert.equal(r.score, s.score, s.name);
     assert.equal(r.status, s.status, s.name);
     assert.equal(r.best ? r.best.name + r.best.dir : null, s.best ? s.best.name + s.best.dir : null, s.name);
@@ -275,6 +278,28 @@ test('fixing de Londres: pares com USD e ouro sem ENTRADA das 15:30 às 16:30 de
   assert.equal(MA.setups.fixingBlock(by('EURUSD'), inv - 1800), null, '15:15 ainda não');
 });
 
+test('macro: força das moedas, dólar (DXY) e horário viram travas leves com o motivo', () => {
+  const by = (n) => MA.DEFAULT_ASSETS.find((a) => a.name === n);
+  const serie = (a, b) => Array.from({ length: 30 }, (_, i) => ({ t: 1e9 + i * 3600, c: i < 6 ? a : b })); // a vela de 24 h atrás (índice 5) ainda no valor antigo
+  // EUR subiu contra todos, JPY caiu contra todos
+  const h1 = { EURUSD: serie(1, 1.01), EURJPY: serie(100, 102), USDJPY: serie(100, 101), GBPUSD: serie(1, 1), AUDUSD: serie(1, 1), USDCAD: serie(1, 1), GBPJPY: serie(100, 101), AUDJPY: serie(100, 101), CADJPY: serie(100, 101) };
+  const f = MA.macro.strength(h1, 24);
+  assert.ok(f.EUR > f.USD && f.USD > f.JPY);
+  assert.equal(MA.macro.forcaBlock(by('EURUSD'), 'compra', f), null);
+  assert.match(MA.macro.forcaBlock(by('EURUSD'), 'venda', f), /^força das moedas em 24 h contra a operação \(EUR \+.*: EUR mais forte\)/);
+  assert.equal(MA.macro.forcaBlock(by('XAUUSD'), 'venda', f), null, 'ouro não usa');
+  const alta = { valor: 101, media: 100 };
+  assert.equal(MA.macro.dxyBlock(by('USDJPY'), 'compra', alta), null);
+  assert.match(MA.macro.dxyBlock(by('EURUSD'), 'compra', alta), /vende dólar contra a tendência/);
+  assert.match(MA.macro.dxyBlock(by('XAUUSD'), 'compra', alta), /vende dólar/);
+  assert.equal(MA.macro.dxyBlock(by('NAS100'), 'compra', alta), null);
+  const t9 = Date.UTC(2026, 10, 18, 9) / 1000, t14 = Date.UTC(2026, 10, 18, 14) / 1000;
+  assert.match(MA.macro.horarioBlock(by('GBPJPY'), 'compra', t9), /compra de GBP costuma perder/);
+  assert.equal(MA.macro.horarioBlock(by('GBPJPY'), 'venda', t9), null);
+  assert.match(MA.macro.horarioBlock(by('XAUUSD'), 'venda', t14), /compra de dólar/);
+  assert.equal(MA.macro.horarioBlock(by('USDCAD'), 'compra', t9), null);
+});
+
 test('ETFs só gastam consulta no pregão americano', () => {
   const { marketOpen } = require('../scripts/scan.js');
   const qqq = MA.DEFAULT_ASSETS.find((a) => a.name === 'NAS100'), eur = MA.DEFAULT_ASSETS.find((a) => a.name === 'EURUSD');
@@ -298,7 +323,7 @@ test('NAS100/US30 na escala do índice: proporção do último fechamento antes 
   const r = MA.setups.summarize(conv.asset, MA.setups.analyzeAsset(conv.asset, conv.data, Object.assign(structuredClone(MA.DEFAULT_SETTINGS), { asiaSignals: true }), NOW));
   assert.deepEqual(r, nas);
   // mesma data: não consulta o Yahoo de novo; Yahoo fora do ar: fica com a anterior
-  const semVix = () => log.yahoo.filter((u) => !u.includes('VIX')).length, n = semVix();
+  const semVix = () => log.yahoo.filter((u) => !u.includes('VIX') && !u.includes('DX-Y')).length, n = semVix();
   await runScan({ dir, key: 'k', topic: '', fetchFn: fakeFetch(log, NOW + 1800), now: NOW + 1800, throttle: noThrottle, log: quiet });
   assert.equal(semVix(), n);
   const { fatores } = require('../scripts/scan.js'), fora = async () => { throw new Error('fora do ar'); };

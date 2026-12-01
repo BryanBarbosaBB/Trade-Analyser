@@ -263,14 +263,29 @@
     const vx = state.scan.vix;
     box.innerHTML = '<h2>Notícias das próximas 24 h</h2>' +
       (vx ? '<p class="' + (vx.riskOff ? 'down' : 'muted') + '"><b>VIX ' + vx.valor.toFixed(1) + '</b> (média de 20 dias ' + vx.media.toFixed(1) + '): ' +
-        (vx.riskOff ? 'mercado com medo, sem COMPRA em cruzes de JPY, AUDUSD, NAS100 e US30.' : 'normal.') + '</p>' : '') + (ev.length
+        (vx.riskOff ? 'mercado com medo, sem COMPRA em cruzes de JPY, AUDUSD, NAS100 e US30.' : 'normal.') + '</p>' : '') +
+      (state.scan.dxy ? '<p class="muted"><b>Dólar (DXY) ' + state.scan.dxy.valor.toFixed(2) + '</b> (média de 20 dias ' + state.scan.dxy.media.toFixed(2) + '): ' +
+        (state.scan.dxy.valor > state.scan.dxy.media ? 'em alta, sem ENTRADA que venda dólar.' : 'em baixa, sem ENTRADA que compre dólar.') + '</p>' : '') +
+      forcaHtml() + (ev.length
       ? '<div class="hist-wrap"><table><tr><th>Horário</th><th>Moeda</th><th>Impacto</th><th>Evento</th><th>Ativos</th></tr>' + ev.map(({ e, afeta }) => {
         const trava = e[2] === 'H' && e[0] >= now - D && e[0] <= now + A;
         return '<tr' + (trava ? ' class="news-now"' : '') + '><td>' + esc(MA.news.fmtBR(e[0], now)) + '</td><td><b>' + esc(e[1]) + '</b></td><td class="' + (e[2] === 'H' ? 'down' : 'warn-txt') + '">' +
           (e[2] === 'H' ? 'alto' : 'médio') + '</td><td>' + esc(e[3]) + (trava ? ' <b class="down">· travando ENTRADA</b>' : '') + '</td><td><small>' + esc(afeta.join(', ')) + '</small></td></tr>';
       }).join('') + '</table></div>'
       : '<p class="muted">Nenhuma notícia de impacto alto ou médio nas próximas 24 h para as moedas acompanhadas.</p>') +
-      '<p class="muted">Horários de Brasília (calendário do Forex Factory, atualizado a cada 3 h). Notícia de impacto <b class="down">alto</b> trava ENTRADA e POSSÍVEL ENTRADA dos ativos daquela moeda de 30 min antes até 30 min depois: o preço costuma saltar e bater o stop. Ouro, NAS100 e US30 seguem as notícias do USD. Essa trava não tem backtest (não há histórico de notícias), é proteção de risco. Também sem ENTRADA nos pares com USD e no ouro das 15:30 às 16:30 de Londres (fixing), e sem compra arriscada com o VIX 10% acima da média: essas duas melhoraram o histórico de 3,5 anos.</p>';
+      '<p class="muted">Horários de Brasília (calendário do Forex Factory, atualizado a cada 3 h). Notícia de impacto <b class="down">alto</b> trava ENTRADA e POSSÍVEL ENTRADA dos ativos daquela moeda de 30 min antes até 30 min depois: o preço costuma saltar e bater o stop. Ouro, NAS100 e US30 seguem as notícias do USD. Essa trava não tem backtest (não há histórico de notícias), é proteção de risco. Também sem ENTRADA nos pares com USD e no ouro das 15:30 às 16:30 de Londres (fixing), sem compra arriscada com o VIX 10% acima da média, contra a força das moedas, contra o dólar (DXY), comprando EUR/GBP das 04h às 09h ou comprando dólar das 10h às 14h (Brasília): todas melhoraram o histórico de 3,5 anos.</p>';
+  }
+
+  /* Ranking da força das moedas (24 h) da última varredura. */
+  function forcaHtml() {
+    const all = state.scan.forca || {}, nomes = Object.keys(all);
+    if (!nomes.length) return '';
+    const f = all[nomes[nomes.length - 1]], lista = Object.entries(f).sort((a, b) => b[1] - a[1]);
+    const max = Math.max(...lista.map((x) => Math.abs(x[1]))) || 1;
+    return '<h3>Força das moedas (24 h)</h3><div class="forca">' + lista.map(([m, v]) =>
+      '<span class="fz-row"><b>' + m + '</b><i class="fz-bar"><i class="' + (v >= 0 ? 'fz-up' : 'fz-down') + '" style="width:' + Math.round(50 * Math.abs(v) / max) + '%;' + (v >= 0 ? 'left:50%' : 'right:50%') + '"></i></i><small>' +
+      (v >= 0 ? '+' : '−') + Math.abs(100 * v).toFixed(2).replace('.', ',') + '%</small></span>').join('') +
+      '</div><p class="muted">ENTRADA só quando a moeda comprada está mais forte que a vendida nas últimas 24 h.</p>';
   }
 
   /* Onde o preço está hoje em relação ao sinal, em R (1R = distância entrada→SL). Só para sinais das últimas 24 h. */
@@ -311,6 +326,8 @@
     const f = state.scan.fator, conv = f && MA.data.toIndex ? MA.data.toIndex(assetBy(name), data, (f[name] || {}).k) : { asset: assetBy(name), data, k: 1 };
     settings.news = state.scan.calendario && state.scan.calendario.eventos; // mesma trava de notícia da varredura
     settings.vix = state.scan.vix || null; // mesma trava do VIX
+    settings.dxy = state.scan.dxy || null; // e do dólar
+    settings.forca = (state.scan.forca || {})[name] || null; // e a força das moedas usada pela varredura neste ativo
     const r = MA.setups.analyzeAsset(conv.asset, conv.data, settings, now);
     r.conv = conv.asset; r.k = conv.k;
     state.full[name] = r;

@@ -179,6 +179,13 @@ ul.tight li::marker { color: var(--accent); }
 .calc-form label { margin: 0; }
 .warn-txt { color: var(--warn); font-weight: 600; }
 .no-entry { color: var(--down); }
+.forca { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 6px 16px; }
+.fz-row { display: grid; grid-template-columns: 38px 1fr 58px; align-items: center; gap: 8px; font-size: 12px; }
+.fz-row small { font-family: var(--mono); color: var(--muted); text-align: right; }
+.fz-bar { position: relative; height: 6px; border-radius: 3px; background: var(--panel2); border: 1px solid var(--line); }
+.fz-bar::after { content: ""; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: var(--line); }
+.fz-bar i { position: absolute; top: 0; bottom: 0; border-radius: 3px; }
+.fz-up { background: var(--up); box-shadow: 0 0 8px var(--up); } .fz-down { background: var(--down); box-shadow: 0 0 8px var(--down); }
 .missing { border-left: 3px solid var(--warn); background: rgba(251, 191, 36, 0.06); border-radius: 0 10px 10px 0; padding: 8px 12px; margin: 10px 0; }
 
 @media (max-width: 760px) {

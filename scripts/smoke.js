@@ -1,6 +1,6 @@
 /* Teste com dados reais: node scripts/smoke.js [CHAVE] [ATIVO]  (chave 'demo' só funciona p/ EUR/USD) */
 globalThis.localStorage = { getItem: () => null, setItem: () => {} };
-for (const f of ['config', 'indicators', 'data', 'analysis', 'risk', 'news', 'setups', 'ai']) require('../js/' + f + '.js');
+for (const f of ['config', 'indicators', 'data', 'analysis', 'risk', 'news', 'macro', 'setups', 'ai']) require('../js/' + f + '.js');
 const MA = globalThis.MA;
 (async () => {
   const s = structuredClone(MA.DEFAULT_SETTINGS); s.tdKey = process.argv[2] || 'demo';

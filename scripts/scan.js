@@ -11,7 +11,7 @@ const fs = require('fs');
 const path = require('path');
 
 globalThis.localStorage = { getItem: () => null, setItem: () => {} };
-for (const f of ['config', 'indicators', 'data', 'analysis', 'risk', 'news', 'setups']) require('../js/' + f + '.js');
+for (const f of ['config', 'indicators', 'data', 'analysis', 'risk', 'news', 'macro', 'setups']) require('../js/' + f + '.js');
 const MA = globalThis.MA;
 
 const INTERVAL = { M15: '15min', H1: '1h', D1: '1day' };
@@ -148,6 +148,17 @@ async function vixHoje(fetchFn, prev, now, log) {
   } catch (e) { log('VIX não atualizado:', e.message); return prev || null; }
 }
 
+/* DXY (js/macro.js dxyBlock): último fechamento antes de hoje contra a média de 20. Uma vez por dia, do Yahoo. */
+async function dxyHoje(fetchFn, prev, now, log) {
+  const hoje = new Date(now * 1000).toISOString().slice(0, 10);
+  if (prev && prev.dia === hoje) return prev;
+  try {
+    const r = vixRegime(await fechamentos(fetchFn, 'DX-Y.NYB', '2mo'), hoje);
+    if (!r) throw new Error('poucos fechamentos');
+    return { dia: r.dia, fech: r.fech, valor: r.valor, media: r.media };
+  } catch (e) { log('DXY não atualizado:', e.message); return prev || null; }
+}
+
 const { summarize } = MA.setups;
 const { slotsPassados } = require('./agenda.js');
 
@@ -176,7 +187,14 @@ async function runScan({ dir, key, topic, tg, fetchFn = fetch, now = Math.floor(
     fator: await fatores(fetchFn, assets, prev.fator, now, log),
     calendario: await calendario(fetchFn, prev.calendario, now, log),
     vix: await vixHoje(fetchFn, prev.vix, now, log),
+    dxy: await dxyHoje(fetchFn, prev.dxy, now, log),
+    forca: {},
   };
+  settings.dxy = out.dxy;
+  /* força das moedas (js/macro.js): velas H1 de cada par, a mais nova que houver (desta rodada ou da anterior).
+     Guarda a usada em cada ativo para o site refazer a mesma análise. */
+  const h1 = {};
+  for (const p of MA.macro.FXP) { const v = readJson(path.join(dir, 'velas', p + '.json'), {}); if (v.H1) h1[p] = unpack(v.H1); }
   settings.vix = out.vix; // trava de compra arriscada com VIX em alta (js/setups.js)
   settings.news = out.calendario && out.calendario.eventos; // trava de notícia forte (js/news.js)
   /* Controle de alertas ("rearmar"): o mesmo ativo/setup/direção fica em silêncio só enquanto continua ENTRADA.
@@ -204,6 +222,9 @@ async function runScan({ dir, key, topic, tg, fetchFn = fetch, now = Math.floor(
       }
       fs.writeFileSync(file, JSON.stringify({ t: now, M15: pack(data.M15), H1: pack(data.H1), D1: pack(data.D1) }));
       data.H4 = MA.data.resample(data.H1, TF_SEC.H4, TF_SEC.H1, now);
+      if (MA.macro.FXP.includes(asset.name)) h1[asset.name] = data.H1;
+      settings.forca = MA.macro.strength(h1, 24);
+      out.forca[asset.name] = settings.forca;
       const conv = MA.data.toIndex(asset, data, (out.fator[asset.name] || {}).k); // NAS100/US30 na escala do índice
       const r = MA.setups.analyzeAsset(conv.asset, conv.data, settings, now);
       const s = summarize(conv.asset, r);

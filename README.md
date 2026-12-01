@@ -108,6 +108,36 @@ A varredura baixa o calendário semanal grátis do Forex Factory (no máximo a c
 - **IA:** recebe o calendário do ativo e só pode citar as notícias que estão nele.
 - Não há histórico de notícias para backtest: a trava é proteção de risco, não um filtro validado.
 
+### Segunda rodada (01/12/2026, `scripts/lab8.js`, `lab8b.js`, `lab8c.js`, mesmos dados MT5)
+Base: ENTRADA com fixing e VIX (lab7). Limiares definidos antes de rodar.
+
+**Saídas** (todas piores que o TP3; a saída continua no TP3):
+
+| Saída | Treino | Teste |
+|---|---|---|
+| TP3 (atual) | −0,008R | **+0,116R** |
+| Stop na entrada ao atingir +1R / +1,5R | −0,056R / −0,050R | −0,076R / −0,002R |
+| Stop móvel 1R atrás da máxima | −0,093R | −0,086R |
+| Alvo fixo 1R | −0,107R | −0,113R |
+| Limite de 8 h | −0,015R | +0,009R |
+| Metade no TP1 + resto no TP3 | −0,082R | −0,095R |
+
+**Filtros** (`js/macro.js`, adotados os três; cada um sozinho melhorou treino e teste):
+
+| Filtro | Treino | Teste |
+|---|---|---|
+| Base | −0,008R | +0,116R |
+| A força das moedas em 24 h a favor (12 h a 72 h também positivos no treino) | +0,094R | +0,138R |
+| B dólar (DXY) a favor da média de 20 dias | +0,005R | +0,160R |
+| J sazonalidade de horário (Breedon & Ranaldo 2013) | +0,023R | +0,205R |
+| **A + B + J (em uso)** | **+0,092R** | **+0,296R** |
+| Sem "mesma aposta" (sinal repetindo a exposição de outro aberto) | −0,012R | +0,017R (reprovado) |
+
+- Com os três filtros: cerca de 0,3 a 0,4 ENTRADA por dia útil, 6 de 7 semestres melhores que a base.
+- O gatilho barrado só por eles vira POSSÍVEL ENTRADA, com o motivo. Os filtros não salvam a POSSÍVEL ENTRADA, que continua negativa (lab8b).
+- Baixar o score mínimo para 70 ou 65 com os filtros piorou o teste (+0,212R e +0,120R; lab8c). Fica em 75.
+- Nenhuma faixa de horário perdeu em treino e teste ao mesmo tempo o bastante para ser cortada.
+
 ### Ideias da pesquisa (01/12/2026, `scripts/lab7.js`, mesmos dados MT5, saída TP3)
 Pesquisa em artigos acadêmicos, projetos abertos e ferramentas pagas. As ferramentas pagas (LuxAlgo, TrendSpider, Autochartist, sinais MQL5) não têm prova independente de vantagem. Cada ideia virou um filtro da ENTRADA, com limiares fixados antes do teste:
 
@@ -151,6 +181,6 @@ Leitura: nenhuma variante de POSSÍVEL ENTRADA (por score, por trava, por caminh
 
 ## Testes
 ```
-node --test tests/engine.test.js tests/scan.test.js   # motor + varredura automática (54 testes)
+node --test tests/engine.test.js tests/scan.test.js   # motor + varredura automática (55 testes)
 node scripts/smoke.js SUA_CHAVE XAUUSD  # análise com dados reais no terminal
 ```
