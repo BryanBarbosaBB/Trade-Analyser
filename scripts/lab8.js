@@ -90,7 +90,7 @@ const dup = new Set();
   } }
 const fH = (s) => !dup.has(s);
 
-module.exports = { raw, base, f2, f6, fA, fB, fJ, exposicao, strength, CUT, V };
+module.exports = { raw, base, f2, f6, fA, fB, fJ, exposicao, strength, CUT, V, SPREAD, MAX };
 if (require.main !== module) return; // usado pelo lab8b
 
 // ---------- relatório ----------
