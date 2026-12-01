@@ -190,6 +190,24 @@ test('motor: POSSÍVEL ENTRADA = gatilho com D1/H4 a favor na sessão que não p
   console.log('POSSÍVEL ENTRADA nos dados sintéticos:', seen);
 });
 
+test('motor: gatilho contra o fluxo (força das moedas) não vira nem POSSÍVEL ENTRADA (lab11)', () => {
+  const s = structuredClone(MA.DEFAULT_SETTINGS);
+  let seen = 0;
+  for (const a of MA.DEFAULT_ASSETS.filter((x) => x.enabled && MA.macro.FXP.includes(x.name))) for (let k = 0; k < 6; k++) {
+    const now = NOW + k * 86400 * 7, mk = (iv, n) => MA.data.parse(fakeSeries(a.td + k, iv, n, now), { '15min': 'M15', '1h': 'H1', '1day': 'D1' }[iv], now);
+    const data = { M15: mk('15min', 500), H1: mk('1h', 1200), D1: mk('1day', 400) };
+    data.H4 = MA.data.resample(data.H1, MA.data.TF_SEC.H4, MA.data.TF_SEC.H1, now);
+    let r; try { r = MA.setups.analyzeAsset(a, data, s, now); } catch (e) { continue; }
+    for (const c of r.candidates) {
+      const contra = c.dir === 'compra' ? -0.01 : 0.01, s2 = Object.assign({}, s, { forca: { [a.name.slice(0, 3)]: contra, [a.name.slice(3)]: -contra } });
+      const c2 = MA.setups.analyzeAsset(a, data, s2, now).candidates.find((x) => x.name === c.name && x.dir === c.dir);
+      seen++; assert.ok(!['ENTRADA', 'POSSÍVEL ENTRADA'].includes(c2.status), a.name + ' ' + c.name + ' ' + c2.status);
+      assert.ok(c2.missing.some((m) => /força das moedas/.test(m)));
+    }
+  }
+  assert.ok(seen > 0);
+});
+
 /* Evento no formato do feed do Forex Factory, `min` minutos depois de NOW. */
 const ffEv = (min, country, impact, title) => ({ title, country, impact, date: new Date((NOW + min * 60) * 1000).toISOString().replace('.000Z', '+00:00'), forecast: '', previous: '' });
 

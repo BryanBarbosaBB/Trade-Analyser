@@ -134,7 +134,9 @@ Base: ENTRADA com fixing e VIX (lab7). Limiares definidos antes de rodar.
 | Sem "mesma aposta" (sinal repetindo a exposição de outro aberto) | −0,012R | +0,017R (reprovado) |
 
 - Com os três filtros: cerca de 0,3 a 0,4 ENTRADA por dia útil, 6 de 7 semestres melhores que a base.
-- O gatilho barrado só por eles vira POSSÍVEL ENTRADA, com o motivo. Os filtros não salvam a POSSÍVEL ENTRADA, que continua negativa (lab8b).
+- O gatilho barrado só pelo horário (J) vira POSSÍVEL ENTRADA, com o motivo. Os filtros não salvam a POSSÍVEL ENTRADA, que continua negativa (lab8b).
+- Contra o fluxo (força das moedas ou DXY contra a operação) não sai nem como POSSÍVEL ENTRADA: essas perderam −0,087R no treino e −0,094R no teste por operação, e os gatilhos de ENTRADA barrados por isso −0,256R/−0,032R (`scripts/lab11.js`).
+- Taxa de acerto × lucro (`scripts/lab10.js`): alvo de 0,5R acerta 69% e alvo de 1R 49%, mas os dois perdem dinheiro; o TP3 acerta 33–36% e é o único bem positivo (precisa de 29% para empatar). Pior sequência no histórico: 14 stops seguidos.
 - Baixar o score mínimo para 70 ou 65 com os filtros piorou o teste (+0,212R e +0,120R; lab8c). Fica em 75.
 - Nenhuma faixa de horário perdeu em treino e teste ao mesmo tempo o bastante para ser cortada.
 
@@ -181,6 +183,6 @@ Leitura: nenhuma variante de POSSÍVEL ENTRADA (por score, por trava, por caminh
 
 ## Testes
 ```
-node --test tests/engine.test.js tests/scan.test.js   # motor + varredura automática (55 testes)
+node --test tests/engine.test.js tests/scan.test.js   # motor + varredura automática (56 testes)
 node scripts/smoke.js SUA_CHAVE XAUUSD  # análise com dados reais no terminal
 ```

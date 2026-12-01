@@ -251,10 +251,14 @@
     const fixTxt = fixingBlock(asset, ctx.now), vixTxt = vixBlock(asset, setup.dir, settings.vix);
     if (fixTxt) blocks.push(fixTxt);
     if (vixTxt) blocks.push(vixTxt);
-    const hardBlock = newsBlock || fixTxt || vixTxt; // travas que também impedem POSSÍVEL ENTRADA
-    // travas leves do lab8 (js/macro.js): força das moedas, dólar (DXY) e horário; o gatilho pode virar POSSÍVEL ENTRADA
-    if (MA.macro) for (const txt of [MA.macro.forcaBlock(asset, setup.dir, settings.forca), MA.macro.dxyBlock(asset, setup.dir, settings.dxy),
-      MA.macro.horarioBlock(asset, setup.dir, ctx.now)]) if (txt) blocks.push(txt);
+    // contra o fluxo (js/macro.js, lab8 e lab11): força das moedas 24 h ou dólar (DXY) contra a operação. Também impede
+    // POSSÍVEL ENTRADA: no histórico essas perderam nos dois períodos (−0,087R treino / −0,094R teste por operação).
+    const fluxoTxt = MA.macro ? [MA.macro.forcaBlock(asset, setup.dir, settings.forca), MA.macro.dxyBlock(asset, setup.dir, settings.dxy)].filter(Boolean) : [];
+    blocks.push(...fluxoTxt);
+    const hardBlock = newsBlock || fixTxt || vixTxt || fluxoTxt.length; // travas que também impedem POSSÍVEL ENTRADA
+    // trava leve (lab8): horário de cada moeda; o gatilho pode virar POSSÍVEL ENTRADA
+    const horaTxt = MA.macro && MA.macro.horarioBlock(asset, setup.dir, ctx.now);
+    if (horaTxt) blocks.push(horaTxt);
     let status = 'SEM SETUP';
     // na Ásia a sessão vale como se fosse Londres/NY para o score mínimo (igual ao teste do backtest)
     const entryScore = asia ? score + 10 - ses.pts : score;

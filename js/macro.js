@@ -6,7 +6,8 @@
        DXY acima da média, que vende dólar só abaixo. Índices não usam.
      J sazonalidade de horário (Breedon & Ranaldo 2013: cada moeda costuma se desvalorizar no horário comercial do país):
        sem compra de EUR/GBP das 07 às 12 UTC e sem compra de dólar das 13 às 17 UTC.
-   São travas de ENTRADA "leves": o gatilho que só falhou nelas pode virar POSSÍVEL ENTRADA (com o motivo). */
+   A e B ("contra o fluxo") também impedem POSSÍVEL ENTRADA (lab11: contra o fluxo perderam −0,09R/op no treino e no teste).
+   J é trava "leve": o gatilho que só falhou nela pode virar POSSÍVEL ENTRADA (com o motivo). */
 (function (MA) {
   'use strict';
   const FXP = ['GBPJPY', 'CADJPY', 'AUDJPY', 'EURJPY', 'USDJPY', 'EURUSD', 'GBPUSD', 'AUDUSD', 'USDCAD'];
