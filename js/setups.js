@@ -82,7 +82,6 @@
 
   function sessionPts(asset, ses) {
     if (ses.good) return { pts: 10, text: 'Sessão ' + ses.label };
-    if (ses.active.includes('Ásia') && /JPY|AUD|XAU/.test(asset.name)) return { pts: 5, text: 'Sessão asiática (ativo ligado à Ásia)' };
     return { pts: 0, text: ses.label + ' — evitar gatilho em M15' };
   }
 
@@ -239,10 +238,7 @@
     const blocks = [];
     // backtest (46 dias, 12 ativos): sem D1 e H4 a favor, os gatilhos tiveram resultado médio negativo
     if (setup.align.pts < 30) blocks.push('D1 e H4 não estão os dois a favor da operação');
-    // Sinais da Ásia (opcional, settings.asiaSignals): usado pela varredura e pelo site.
-    // Backtest MT5 (mesmas travas, TP3): treino −0,20R/trade, teste +0,15R → NÃO validado.
-    const asia = !!settings.asiaSignals && !session.good && session.active.includes('Ásia');
-    if (!session.good && !asia) blocks.push('fora das sessões de Londres/Nova York (' + session.label + ')');
+    if (!session.good) blocks.push('fora das sessões de Londres/Nova York (' + session.label + ')');
     if (plan.rrNext < 1) blocks.push('o próximo nível contrário está a só ' + plan.rrNext.toFixed(2) + 'R (o risco é maior que o caminho livre)');
     if (strong.length) blocks.push((setup.dir === 'venda' ? 'suporte' : 'resistência') + ' forte (' + strong[0].desc + ') a ' + strong[0].r.toFixed(2) + 'R da entrada');
     // calendário econômico (js/news.js): notícia de alto impacto da moeda do ativo de 30 min antes até 30 min depois
@@ -263,8 +259,7 @@
     const horaTxt = MA.macro && MA.macro.horarioBlock(asset, setup.dir, ctx.now);
     if (horaTxt) blocks.push(horaTxt);
     let status = 'SEM SETUP';
-    // na Ásia a sessão vale como se fosse Londres/NY para o score mínimo (igual ao teste do backtest)
-    const entryScore = asia ? score + 10 - ses.pts : score;
+    const entryScore = score;
     if (setup.triggered && entryScore >= sc.entryMin && !blocks.length) status = 'ENTRADA';
     // POSSÍVEL ENTRADA (escolha do usuário, 30/11/2026): gatilho com D1 e H4 a favor, em Londres/NY (não na Ásia), mas faltou
     // score ou alguma trava. NÃO validada: no histórico MT5 (3,5 anos, 12 ativos, TP3) perdeu ~0,1R por trade (scripts/lab5.js).
@@ -275,14 +270,12 @@
     const warnings = [...plan.notes];
     if (setup.triggered && blocks.length) warnings.unshift('Gatilho ocorreu, mas ENTRADA bloqueada: ' + blocks.join('; ') + '.');
     if (status === 'POSSÍVEL ENTRADA') warnings.unshift('POSSÍVEL ENTRADA não validada: no histórico de 3,5 anos, gatilhos assim (D1/H4 a favor, mas sem passar em tudo) perderam em média 0,1R por operação.');
-    if (asia && status === 'ENTRADA') warnings.unshift('Sinal da sessão da Ásia: NÃO validado no backtest (perdeu no treino, −0,20R por trade). Use com cautela.');
     if (ses.pts === 0) warnings.push(ses.text);
     if (vol.pts === 0) warnings.push(vol.text);
     if (plan.rrNext < 1.5) warnings.push('Pouco espaço até o próximo nível contrário (R:R ' + plan.rrNext.toFixed(2) + ').');
     return {
       ...setup, entry, plan, size, score, breakdown, status, blocks,
       missing: status === 'ENTRADA' ? [] : missingFor(setup, ctx, asset, entryScore, sc.entryMin, blocks),
-      asia: asia && status !== 'OBSERVAR' && status !== 'SEM SETUP',
       confirmations: setup.conf.concat(mom.txt, vol.pts > 0 ? [vol.text] : [], ses.pts > 0 ? [ses.text] : []),
       warnings,
     };
@@ -356,7 +349,7 @@
       news: newsSummary(r),
       bias: Object.fromEntries(['D1', 'H4', 'H1', 'M15'].map((k) => [k, r.bias[k].dir])),
       best: b ? {
-        name: b.name, dir: b.dir, status: b.status, score: b.score, triggered: b.triggered, distAtr: round(b.area.distAtr, 2), asia: !!b.asia, missing: b.missing,
+        name: b.name, dir: b.dir, status: b.status, score: b.score, triggered: b.triggered, distAtr: round(b.area.distAtr, 2), missing: b.missing,
         entry: round(b.plan.entry, d), sl: round(b.plan.sl, d), tp1: round(b.plan.tp1, d), tp2: round(b.plan.tp2, d), tp3: round(b.plan.tp3, d),
       } : null,
     };

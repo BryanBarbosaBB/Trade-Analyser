@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { pendentes, mensagem, avisaNoticias } = require('../scripts/noticias.js');
+const { pendentes, mensagem, avisaNoticias, horarioAviso } = require('../scripts/noticias.js');
 const MA = globalThis.MA;
 
 const T0 = Date.UTC(2026, 11, 4, 12, 0, 0) / 1000; // sexta 09:00 Brasília
@@ -21,7 +21,7 @@ const EV = [
 
 test('notícias: agrupa por horário e moeda, só alto impacto e só moedas dos ativos', () => {
   const g = pendentes(EV, ATIVOS, T0 - 2400, T0 + 3 * 3600);
-  assert.deepEqual(g.map((x) => x.moeda), ['GBP', 'EUR', 'USD', 'CAD']);
+  assert.deepEqual(g.map((x) => x.moeda), ['EUR', 'USD', 'CAD'], 'GBP: nenhum ativo ligado usa mais');
   const usd = g.find((x) => x.moeda === 'USD');
   assert.deepEqual(usd.titulos, ['Non-Farm Employment Change', 'Unemployment Rate']);
   for (const n of ['XAUUSD', 'NAS100', 'US30', 'EURUSD', 'USDJPY']) assert.ok(usd.afeta.includes(n), n);
@@ -30,6 +30,15 @@ test('notícias: agrupa por horário e moeda, só alto impacto e só moedas dos 
   assert.equal(m.title, 'Notícia forte em 30 min: USD às 10:30');
   assert.equal(m.chave, '10:30 (Brasília) · USD: Non-Farm Employment Change; Unemployment Rate');
   assert.match(m.message, /travadas nesses ativos das 10:00 às 11:00/);
+});
+
+test('notícias: aviso só das 08:00 às 17:59 de Brasília (nada de madrugada)', () => {
+  const brt = (h, m = 0) => Date.UTC(2026, 11, 2, h + 3, m) / 1000;
+  assert.equal(horarioAviso(brt(4, 45)), false);
+  assert.equal(horarioAviso(brt(7, 59)), false);
+  assert.equal(horarioAviso(brt(8)), true);
+  assert.equal(horarioAviso(brt(17, 59)), true);
+  assert.equal(horarioAviso(brt(18)), false);
 });
 
 test('notícias: espera o horário, manda uma vez por notícia e não repete o que já está no tópico', async () => {

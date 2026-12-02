@@ -9,13 +9,12 @@
 
   const REPO = 'BryanBarbosaBB/Trade-Analyser', BRANCH = 'dados';
   const RELOAD_MS = 5 * 60 * 1000;
-  const SCHEDULE = 'automática de segunda a sexta: a cada 15 min das 04:00 às 07:45 (abertura de Londres) e a cada 30 min das 08:00 às 17:30 de Brasília';
+  const SCHEDULE = 'automática nos dias úteis: a cada 15 min das 04:00 às 07:45 (sem aviso; o que ainda vale é avisado às 08:00) e a cada 30 min das 08:00 às 17:30 de Brasília';
 
   const settings = structuredClone(MA.DEFAULT_SETTINGS);
-  settings.asiaSignals = false; // igual à varredura (scripts/scan.js): sem sinais na Ásia
   const state = { scan: null, ref: BRANCH, full: {}, errors: {}, current: null, tf: 'M15', userPlan: null, loading: false,
-    note: '', scanning: false, ia: null, aiBusy: {}, aiErr: {}, showRank: false };
-  const assetBy = (name) => settings.assets.find((a) => a.name === name);
+    note: '', scanning: false, ia: null, aiBusy: {}, aiErr: {}, showRank: false, umBusy: null, umNote: {} };
+  const assetBy = (name) => settings.assets.find((a) => a.name === name && a.enabled);
   const fmt = (x, d) => (x == null || Number.isNaN(x) ? '—' : Number(x).toFixed(d));
   const arrow = (dir) => dir === 'alta' ? '<span class="up" title="alta">▲</span>' : dir === 'baixa' ? '<span class="down" title="baixa">▼</span>' : '<span class="neutral" title="neutro">▬</span>';
   const badge = (st) => '<span class="badge b-' + ({ 'SEM SETUP': 'SEM', 'POSSÍVEL ENTRADA': 'POSSIVEL' }[st] || st) + '">' + esc(st) + '</span>';
@@ -153,7 +152,7 @@
         const ses = MA.an.sessions();
         show(!ok ? 'A varredura terminou, mas o GitHub ainda não entregou os dados novos. Clique em Atualizar em alguns minutos.'
           : 'Varredura feita agora: ' + (entr.length ? 'ENTRADA em ' + entr.join(', ') : 'nenhuma ENTRADA') + (poss.length ? ' · POSSÍVEL ENTRADA em ' + poss.join(', ') : '') +
-          (ses.good || ses.active.includes('Ásia') ? '' : ' · ' + ses.label.toLowerCase() + ': neste horário nunca sai ENTRADA'));
+          (ses.good ? '' : ' · ' + ses.label.toLowerCase() + ': neste horário nunca sai ENTRADA'));
       }
     } catch (e) { show(e.message); }
     state.scanning = false; scanButtons();
@@ -162,6 +161,29 @@
   function scanButtons() {
     $('btn-scan').disabled = state.scanning;
     $('btn-scan').textContent = state.scanning ? 'Varrendo…' : 'Varrer agora';
+    const um = $('btn-scan-one'), nome = state.current;
+    um.disabled = !!state.umBusy || state.scanning;
+    um.textContent = state.umBusy ? 'Atualizando ' + state.umBusy + '…' : 'Atualizar ' + (nome || '');
+    $('d-scan').textContent = (nome && state.umNote[nome]) || '';
+  }
+
+  /* Botão "Atualizar <ATIVO>" no detalhe: a nuvem varre só esse ativo (gasta ~3 consultas em vez de ~20). */
+  const scanTDe = (name) => { const a = state.scan && (state.scan.assets || []).find((x) => x.name === name); return (a && a.scanT) || (state.scan && state.scan.t) || 0; };
+  async function scanOne() {
+    const name = state.current;
+    if (!name || state.umBusy || state.scanning) return;
+    const antes = scanTDe(name);
+    state.umBusy = name; delete state.umNote[name]; scanButtons();
+    const show = (t) => { state.umNote[name] = t; scanButtons(); };
+    try {
+      const { txt, id } = await pedir('varrer:' + name, show);
+      show('Pronto, carregando…');
+      const ok = txt ? (await load(true), true) : await recarrega(() => scanTDe(name) > antes, id);
+      const a = (state.scan.assets || []).find((x) => x.name === name);
+      show(!ok ? 'A nuvem terminou, mas o GitHub ainda não entregou. Toque em Atualizar daqui a pouco.' : txt || (name + ' atualizado às ' + when(scanTDe(name)).slice(-5) + ': ' + (a ? a.status : '')));
+    } catch (e) { show(e.message); }
+    state.umBusy = null; scanButtons();
+    if (state.current === name) await openAsset(name, true);
   }
 
   // ---------------- IA (Gemini, roda na nuvem; resultado em ia.json) ----------------
@@ -252,7 +274,7 @@
         '<div class="c-setup setup-txt">' + setup + (r.news ? '<small class="' + (r.news.block ? 'err' : 'warn-txt') + '">📰 ' + (r.news.block ? 'Notícia forte agora (sem ENTRADA): ' : 'Próxima notícia forte: ') + esc(r.news.texto) + '</small>' : '') +
           (e ? '<small class="err">' + esc(e) + '</small>' : '') + '</div>' +
         '<div class="c-score score">' + r.score + '<span class="bar"><i style="width:' + r.score + '%"></i></span></div>' +
-        '<div class="c-status">' + badge(r.status) + (b && b.asia ? ' <small class="warn-txt">Ásia</small>' : '') + '</div>' +
+        '<div class="c-status">' + badge(r.status) + '</div>' +
         '<div class="c-time time">' + MA.chart.fmtTime(r.updated + MA.data.TF_SEC.M15) + (r.stale || r.velho ? ' <span class="err">(antigo)</span>' : '') + '</div></div>';
     }).join('');
   }
@@ -288,7 +310,7 @@
           (e[2] === 'H' ? 'alto' : 'médio') + '</td><td>' + esc(e[3]) + (trava ? ' <b class="down">· travando ENTRADA</b>' : '') + '</td><td><small>' + esc(afeta.join(', ')) + '</small></td></tr>';
       }).join('') + '</table></div>'
       : '<p class="muted">Nenhuma notícia de impacto alto ou médio nas próximas 24 h para as moedas acompanhadas.</p>') +
-      '<p class="muted">Horários de Brasília (calendário do Forex Factory, atualizado a cada 3 h). Notícia de impacto <b class="down">alto</b> trava ENTRADA e POSSÍVEL ENTRADA dos ativos daquela moeda de 30 min antes até 30 min depois: o preço costuma saltar e bater o stop. Ouro, NAS100 e US30 seguem as notícias do USD. Essa trava não tem backtest (não há histórico de notícias), é proteção de risco. Também sem ENTRADA nos pares com USD e no ouro das 15:30 às 16:30 de Londres (fixing), sem compra arriscada com o VIX 10% acima da média, contra a força das moedas, contra o dólar (DXY), comprando EUR/GBP das 04h às 09h, comprando dólar das 10h às 14h (Brasília), com o preço esticado (D1 a mais de 2,5 ATR da média de 20 dias) ou com stop menor que o ATR do M15: todas melhoraram o histórico de 3,5 anos. Sinal contra a força das moedas ou contra o dólar não sai nem como POSSÍVEL ENTRADA.</p>';
+      '<p class="muted">Horários de Brasília (Forex Factory). Notícia de impacto <b class="down">alto</b> trava os ativos da moeda de 30 min antes a 30 min depois (ouro, NAS100 e US30 seguem o USD).</p>';
   }
 
   /* Ranking da força das moedas (24 h) da última varredura. */
@@ -315,10 +337,10 @@
     const h = (state.scan && state.scan.history) || [];
     $('history').innerHTML = '<h2>Sinais de ENTRADA e POSSÍVEL ENTRADA (histórico)</h2>' + (h.length
       ? '<div class="hist-wrap"><table><tr><th>Quando</th><th>Ativo</th><th>Direção</th><th>Setup</th><th class="num">Score</th><th>Entrada</th><th>SL</th><th>TP1</th><th>TP3</th><th title="Onde o preço está agora em relação à entrada do sinal (1R = distância até o SL). Sinais das últimas 24 h.">Agora</th></tr>' +
-        h.map((x) => '<tr class="hist-row" data-asset="' + esc(x.asset) + '"><td>' + when(x.t) + '</td><td><b>' + esc(x.asset) + '</b>' + (x.asia ? ' <small class="warn-txt">Ásia</small>' : '') + (x.possivel ? ' <small class="possible" title="' + esc('Não era ENTRADA: ' + (x.motivo || []).join('; ')) + '">possível</small>' : '') + '</td><td class="' + (x.dir === 'compra' ? 'up' : 'down') + '">' + esc(x.dir) +
+        h.map((x) => '<tr class="hist-row" data-asset="' + esc(x.asset) + '"><td>' + when(x.t) + '</td><td><b>' + esc(x.asset) + '</b>' + (x.madrugada ? ' <small class="muted" title="Saiu antes das 08:00, sem aviso. Às 08:00 só avisa se ainda não tocou o stop nem o TP1.">madrugada</small>' : '') + (x.atrasada ? ' <small class="possible" title="' + esc('Sinal das ' + when(x.sinal).slice(-5) + ' em ' + fmt(x.sinalEntry, x.digits) + '; avisado às 08:00 com o preço de então') + '">das ' + when(x.sinal).slice(-5) + '</small>' : '') + (x.possivel ? ' <small class="possible" title="' + esc('Não era ENTRADA: ' + (x.motivo || []).join('; ')) + '">possível</small>' : '') + '</td><td class="' + (x.dir === 'compra' ? 'up' : 'down') + '">' + esc(x.dir) +
           '</td><td>' + esc(x.setup) + '</td><td class="num">' + x.score + '</td><td>' + fmt(x.entry, x.digits) + '</td><td class="down">' + fmt(x.sl, x.digits) +
           '</td><td class="up">' + fmt(x.tp1, x.digits) + '</td><td class="up">' + fmt(x.tp3, x.digits) + '</td><td class="num">' + agoraR(x) + '</td></tr>').join('') + '</table></div>' +
-        '<p class="muted">Marcados <span class="possible">possível</span> = POSSÍVEL ENTRADA (' + POSSIVEL_TXT + '); toque no ativo para ver o que faltou. <b>Agora</b> = onde o preço está em relação à entrada (−1R = no stop, +1R = no TP1); entrar atrasado muda a conta do risco. Cada sinal gera uma notificação no celular (app ntfy). O mesmo ativo/setup/direção não repete enquanto o sinal continua ativo; se ele sumir e voltar, avisa de novo. Sinais marcados <span class="warn-txt">Ásia</span> (noite) <b>não foram validados</b> no backtest: perderam no treino (−0,20R por trade).</p>'
+        '<p class="muted">Últimos 7 dias. <span class="possible">possível</span> = POSSÍVEL ENTRADA (' + POSSIVEL_TXT + '). <b>Agora</b> = preço atual em relação à entrada (−1R = stop, +1R = TP1).</p>'
       : '<p class="muted">Nenhum sinal de ENTRADA ainda. Quando aparecer, ele fica guardado aqui e chega no celular.</p>');
   }
 
@@ -334,7 +356,7 @@
     if (state.full[name]) return state.full[name];
     const v = await getJson(rawUrl(state.ref, 'velas/' + encodeURIComponent(name) + '.json'));
     const un = (a) => a.map(([t, o, h, l, c]) => ({ t, o, h, l, c }));
-    const now = state.scan.t;
+    const now = scanTDe(name); // horário em que este ativo foi analisado (no botão de um ativo só, os outros ficam com o anterior)
     const data = { M15: un(v.M15), H1: un(v.H1), D1: un(v.D1) };
     data.H4 = MA.data.resample(data.H1, MA.data.TF_SEC.H4, MA.data.TF_SEC.H1, now);
     // NAS100/US30: mesma conversão ETF -> índice da varredura (varredura antiga, sem proporção salva, fica no ETF)
@@ -351,7 +373,7 @@
 
   async function openAsset(name, keepView) {
     if (!assetBy(name)) return;
-    state.current = name;
+    state.current = name; scanButtons();
     if (!keepView) { state.userPlan = null; show('detalhe'); }
     if (location.hash !== '#' + name) history.replaceState(null, '', '#' + name);
     $('d-title').textContent = name;
@@ -384,7 +406,7 @@
       return;
     }
     const d = r.digits, b = r.best;
-    $('d-status').innerHTML = badge(r.status) + ' <span class="muted">score ' + r.score + ' · ' + fmt(r.price, d) + ' · ' + esc(r.session.label) + ' · varredura ' + when(state.scan.t) + '</span>';
+    $('d-status').innerHTML = badge(r.status) + ' <span class="muted">score ' + r.score + ' · ' + fmt(r.price, d) + ' · ' + esc(r.session.label) + ' · analisado ' + when(scanTDe(name)) + '</span>';
     document.querySelectorAll('#tf-tabs button').forEach((x) => x.classList.toggle('active', x.dataset.tf === state.tf));
     const plan = state.userPlan ? state.userPlan.plan : b && b.status !== 'SEM SETUP' ? b.plan : null;
     MA.chart.render(r, state.tf, plan, { zones: $('opt-zones').checked, levels: $('opt-levels').checked, ema: $('opt-ema').checked });
@@ -451,6 +473,7 @@
   function bind() {
     $('btn-reload').addEventListener('click', load);
     $('btn-scan').addEventListener('click', scanNow);
+    $('btn-scan-one').addEventListener('click', scanOne);
     $('btn-rank').addEventListener('click', () => { state.showRank = true; pedirIA('rank'); });
     $('c-ai').addEventListener('click', (e) => { if (e.target.id === 'btn-ai') pedirIA(state.current); });
     $('list').addEventListener('click', (e) => { const row = e.target.closest('.row'); if (row) openAsset(row.dataset.asset); });

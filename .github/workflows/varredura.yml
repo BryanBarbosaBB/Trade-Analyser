@@ -1,6 +1,6 @@
 # Varredura automática de segunda a sexta, 04:00–17:30 de Brasília (horários em scripts/agenda.js):
-#   08:00–17:30 Brasília (Londres/NY) e 18:00–03:00 Brasília (Ásia: sinais "não validados"). Nada entre 03:00 e 08:00.
-#   ~650 consultas/dia (limite grátis da Twelve Data: 800).
+#   04:00–07:45 a cada 15 min, sem aviso (o que ainda vale é avisado às 08:00); 08:00–17:30 a cada 30 min.
+#   ~410 consultas/dia (limite grátis da Twelve Data: 800).
 #
 # Como garante o horário: o cron do GitHub atrasa e pula horários, então cada rodada, ao terminar, ESPERA o próximo
 # horário e dispara a seguinte (a "corrente"). O cron abaixo é só reserva: religa a corrente se ela cair.
@@ -8,7 +8,7 @@
 # "Run workflow" manual varre na hora (forçar) e não mexe na corrente.
 #
 # Resultado salvo no ramo `dados` (um único commit, substituído a cada rodada). O site lê de lá.
-# Enquanto espera, a rodada atende os botões "Varrer agora" e IA do site (scripts/comandos.js).
+# Enquanto espera, a rodada atende os botões "Varrer agora", "Atualizar <ativo>" e IA do site (scripts/comandos.js).
 # Secrets (Settings → Secrets and variables → Actions): TD_KEY (obrigatório), NTFY_TOPIC, GEMINI_KEY (botões da IA),
 # TELEGRAM_TOKEN e TELEGRAM_CHAT (opcionais: avisos também no Telegram).
 name: Varredura

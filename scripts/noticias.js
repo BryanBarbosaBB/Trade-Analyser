@@ -1,6 +1,6 @@
 /* Aviso no celular 30 min antes de cada notícia de ALTO impacto das moedas dos ativos acompanhados.
-   Roda junto com comandos.js, na espera entre uma varredura e outra (a corrente fica viva quase o tempo todo,
-   inclusive de madrugada), então o aviso sai na hora certa e não só às :01/:31.
+   Roda junto com comandos.js, na espera entre uma varredura e outra, então o aviso sai na hora certa e não só às :01/:31.
+   Só das 08:00 às 18:00 de Brasília (o usuário acorda às 08:00; de madrugada e à noite não há ENTRADA para proteger).
    Calendário: scan.json → calendario (baixado pela varredura, js/news.js).
    Sem estado salvo: antes de mandar, confere no próprio tópico do ntfy (últimas 3 h) se o aviso já saiu.
    Assim, se uma rodada perdeu o horário (troca de rodada), a seguinte manda atrasado, sem repetir. */
@@ -14,6 +14,7 @@ const MA = globalThis.MA;
 
 const ANTES = 30 * 60;      // avisa 30 min antes
 const ATRASO_MAX = 40 * 60; // horário de aviso perdido há até 40 min ainda manda (se a notícia não saiu)
+const horarioAviso = (t) => { const h = new Date(t * 1000).getUTCHours(); return h >= 11 && h < 21; }; // 08:00–17:59 Brasília
 const SITE = process.env.SITE_URL || 'https://bryanbarbosabb.github.io/Trade-Analyser/';
 const sleepReal = (ms) => new Promise((r) => setTimeout(r, ms));
 const hora = (t) => new Date(t * 1000).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' });
@@ -81,7 +82,7 @@ async function avisaNoticias({ dir, segundos, topic, tg, fetchFn = fetch, now = 
   if (!ev) return [];
   const t0 = now(), fim = t0 + segundos, enviados = [];
   const assets = MA.DEFAULT_ASSETS.filter((a) => a.enabled);
-  const lista = pendentes(ev, assets, t0 - ATRASO_MAX, fim).filter((g) => g.t > t0);
+  const lista = pendentes(ev, assets, t0 - ATRASO_MAX, fim).filter((g) => g.t > t0 && horarioAviso(g.t - ANTES));
   if (lista.length) log('Avisos de notícia nesta rodada:', lista.map((g) => hora(g.t - ANTES) + ' ' + g.moeda).join(', '));
   for (const g of lista) {
     const espera = g.t - ANTES - now();
@@ -97,4 +98,4 @@ async function avisaNoticias({ dir, segundos, topic, tg, fetchFn = fetch, now = 
   return enviados;
 }
 
-module.exports = { pendentes, mensagem, avisaNoticias, ANTES };
+module.exports = { pendentes, mensagem, avisaNoticias, horarioAviso, ANTES };

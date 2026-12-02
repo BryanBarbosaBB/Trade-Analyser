@@ -1,7 +1,7 @@
 # Analisador de Mercado (web)
 
 Uma página web sem login. Uma **varredura automática** roda no GitHub (a cada 15 min na abertura de Londres, a cada 30 min depois): baixa as cotações,
-calcula a análise dos 12 ativos e salva o resultado. Quando aparece uma **ENTRADA**, chega uma notificação no
+calcula a análise dos 8 ativos e salva o resultado. Quando aparece uma **ENTRADA**, chega uma notificação no
 celular (app ntfy). O site (https://bryanbarbosabb.github.io/Trade-Analyser/) só mostra o que foi salvo, por isso
 **PC e celular veem exatamente o mesmo resultado**. Tocando num ativo, abre o gráfico com zonas, suportes e
 resistências, entrada, SL e TP. Embaixo do painel fica o **histórico de sinais de ENTRADA**.
@@ -12,13 +12,15 @@ resistências, entrada, SL e TP. Embaixo do painel fica o **histórico de sinais
 | Item | Como é |
 |---|---|
 | Quando roda | Segunda a sexta: a cada **15 min das 04:00 às 07:45** (abertura de Londres, toda vela M15) e a cada **30 min das 08:00 às 17:30** de Brasília. Horários em `scripts/agenda.js` (escolha do `scripts/lab13.js`). |
+| Madrugada | Antes das 08:00 nada é avisado. A ENTRADA da madrugada fica guardada e, às 08:00, é avisada só se o preço ainda não tocou o stop nem o TP1, com o preço de então (`scripts/lab14b.js`). |
+| Ativos | XAUUSD, NAS100, US30, AUDJPY, EURJPY, USDJPY, EURUSD e USDCAD. GBPJPY, CADJPY, GBPUSD e AUDUSD saíram (perderam no histórico, `scripts/lab14.js`), mas o H1 deles continua no cálculo da força das moedas. |
 | Como garante o horário | O cron do GitHub atrasa e pula horários. Por isso cada rodada, ao terminar, espera o próximo horário e dispara a seguinte (uma "corrente"). Um cron de hora em hora só religa a corrente se ela cair. Rodadas "Cancelled" na lista de Actions são normais: são reservas que não foram necessárias. |
-| Ásia | Das 21:00 às 03:00 de Brasília, a sessão da Ásia também gera ENTRADA e notificação, marcada **"ÁSIA (não validado)"**: no backtest MT5 ela perdeu no treino (−0,20R/trade) e ganhou no teste (+0,15R). Ligado por `asiaSignals` (scripts/scan.js e js/app.js). |
 | Arquivo | `.github/workflows/varredura.yml` → `node scripts/scan.js` |
 | Onde salva | Ramo **`dados`** do repositório: `scan.json` (resumo, histórico e controle de alertas) e `velas/<ATIVO>.json`. Cada rodada substitui o commit anterior, então o ramo não cresce. |
 | O site | Lê o commit mais novo do ramo `dados` e, ao abrir um ativo, refaz a análise com as velas salvas (mesmo resultado da varredura). Atualiza sozinho a cada 5 min. |
+| Histórico | Só os sinais dos últimos 7 dias. |
 | Alertas | Um por ENTRADA. O mesmo ativo/setup/direção não repete enquanto o sinal continua ativo; se ele deixar de ser ENTRADA numa varredura e voltar depois, avisa de novo. A notificação abre o site direto no ativo. |
-| Consultas | Só busca as velas que podem ter mudado (M15 a cada rodada, H1 a cada hora, D1 uma vez por dia); QQQ/DIA só no pregão americano. Cerca de 650 por dia (teste `orçamento` em `tests/scan.test.js`), abaixo do limite grátis de 800. Cada *Run workflow* manual gasta até 36 a mais. |
+| Consultas | Só busca as velas que podem ter mudado (M15 a cada rodada, H1 a cada hora, D1 uma vez por dia); QQQ/DIA só no pregão americano. Cerca de 410 por dia (teste `orçamento` em `tests/scan.test.js`), abaixo do limite grátis de 800. Cada *Run workflow* manual gasta até 36 a mais. |
 
 ### Configurar (uma vez)
 No GitHub: **repositório → Settings → Secrets and variables → Actions → New repository secret**:
@@ -40,7 +42,8 @@ Nenhuma chave fica no site. O botão publica um pedido num tópico do ntfy; a ro
 
 | Botão | O que faz |
 |---|---|
-| **Varrer agora** | Varre os 12 ativos na hora, em qualquer horário. Vale para todos os aparelhos, entra no histórico e notifica ENTRADA. Só usa a cota que sobra da varredura automática (no máximo 790 consultas/dia no total; fim de semana fica livre). |
+| **Atualizar &lt;ATIVO&gt;** (no detalhe do ativo) | Varre só aquele ativo (cerca de 3 consultas). Os outros ficam com a análise anterior. |
+| **Varrer agora** | Varre os 8 ativos na hora, em qualquer horário. Vale para todos os aparelhos, entra no histórico e notifica ENTRADA. Só usa a cota que sobra da varredura automática (no máximo 790 consultas/dia no total; fim de semana fica livre). |
 | **Ranking IA** / **Analisar com IA** | O Gemini comenta os números do motor (precisa do secret `GEMINI_KEY`). Não cria preço nem ENTRADA. Até 40 por dia. |
 
 Se a nuvem estiver trocando de rodada, o pedido espera na fila até ~5 min. O tópico de pedidos é público: quem ler o código pode pedir uma varredura, mas só dentro desses limites e sem acesso a nada mais.
@@ -103,7 +106,7 @@ Leitura: nenhuma alternativa deu lucro no treino e no teste ao mesmo tempo. A va
 A varredura baixa o calendário semanal grátis do Forex Factory (no máximo a cada 3 h) e guarda as notícias de impacto alto e médio em `scan.json → calendario`.
 - **Trava:** notícia de impacto **alto** de uma moeda do ativo, de 30 min antes até 30 min depois, impede ENTRADA e POSSÍVEL ENTRADA. O motivo aparece em "Falta". Ouro, NAS100 e US30 seguem o USD.
 - **Avisos:** ENTRADA/POSSÍVEL ENTRADA com notícia forte da moeda nas próximas 4 h trazem "Atenção: notícia forte …".
-- **Aviso 30 min antes** (`scripts/noticias.js`): cada notícia de impacto alto das moedas dos ativos gera um aviso no celular 30 min antes, com os ativos afetados. Roda na espera entre varreduras (também de madrugada) e confere no próprio tópico do ntfy para não repetir.
+- **Aviso 30 min antes** (`scripts/noticias.js`): cada notícia de impacto alto das moedas dos ativos gera um aviso no celular 30 min antes, com os ativos afetados. Roda na espera entre varreduras, só das 08:00 às 18:00 de Brasília, e confere no próprio tópico do ntfy para não repetir.
 - **Site:** quadro "Notícias das próximas 24 h", próxima notícia forte em cada ativo, e lista de notícias no detalhe. No histórico, a coluna **Agora** mostra onde o preço está em relação à entrada do sinal, em R.
 - **IA:** recebe o calendário do ativo e só pode citar as notícias que estão nele.
 - Não há histórico de notícias para backtest: a trava é proteção de risco, não um filtro validado.
@@ -159,6 +162,30 @@ Correções da auditoria:
 
 Ainda diferente do backtest: o D1 da Twelve Data fecha às 00:00 UTC e o do MT5 às 21/22 UTC.
 
+### Quarta rodada (02/12/2026, `scripts/lab14.js`, `lab14b.js`, `lab14c.js`)
+
+ENTRADA de produção com todos os filtros, TP3, uma posição por ativo.
+
+| Ativo | Treino | Teste | Total |
+|---|---|---|---|
+| XAUUSD | +0,195R (21) | +0,895R (11) | +13,9R |
+| NAS100 | +0,745R (26) | −0,707R (4) | +16,6R |
+| US30 | +0,387R (26) | +0,336R (24) | +18,2R |
+| EURUSD | +1,198R (10) | +0,913R (4) | +15,7R |
+| USDCAD | −0,224R (13) | +1,997R (4) | +5,1R |
+| USDJPY | +0,779R (13) | +0,057R (6) | +10,4R |
+| AUDJPY | +0,112R (19) | +0,177R (6) | +3,2R |
+| EURJPY | +0,039R (9) | +0,321R (9) | +3,2R |
+| GBPJPY | −0,658R (13) | +0,185R (5) | −7,7R (saiu) |
+| CADJPY | −0,403R (17) | +0,396R (9) | −3,2R (saiu) |
+| AUDUSD | −0,873R (5) | −0,001R (6) | −4,4R (saiu) |
+| GBPUSD | −0,485R (4) | −0,036R (4) | −2,0R (saiu) |
+
+Saíram os pares com resultado total negativo em 3,5 anos: de +68,9R para +86,3R, de 268 para 205 operações (cerca de uma a cada 4 dias úteis). Amostras pequenas por ativo: a escolha olha o passado e pode não se repetir. Os pares JPY não foram os melhores: treino −0,039R, teste +0,251R, contra +0,345R e +0,466R dos outros.
+
+- Madrugada: sinais das 04:00–08:00 entrando às 08:00 só se ainda não tocaram stop nem TP1: +0,186R treino (23) / +0,678R teste (13). Metade já tinha se resolvido antes das 08:00.
+- Noite (18:00–21:00 de Brasília, entre Nova York e a Ásia): +0,616R treino (12) / −1,171R teste (7). Reprovada: continua sem sinal.
+
 - Contra o fluxo (força das moedas ou DXY contra a operação) não sai nem como POSSÍVEL ENTRADA: essas perderam −0,087R no treino e −0,094R no teste por operação, e os gatilhos de ENTRADA barrados por isso −0,256R/−0,032R (`scripts/lab11.js`).
 - Taxa de acerto × lucro (`scripts/lab10.js`): alvo de 0,5R acerta 69% e alvo de 1R 49%, mas os dois perdem dinheiro; o TP3 acerta 33–36% e é o único bem positivo (precisa de 29% para empatar). Pior sequência no histórico: 14 stops seguidos.
 - Baixar o score mínimo para 70 ou 65 com os filtros piorou o teste (+0,212R e +0,120R; lab8c). Fica em 75.
@@ -207,6 +234,6 @@ Leitura: nenhuma variante de POSSÍVEL ENTRADA (por score, por trava, por caminh
 
 ## Testes
 ```
-node --test tests/engine.test.js tests/scan.test.js   # motor + varredura automática (60 testes)
+node --test tests/engine.test.js tests/scan.test.js   # motor + varredura automática (62 testes)
 node scripts/smoke.js SUA_CHAVE XAUUSD  # análise com dados reais no terminal
 ```

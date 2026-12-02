@@ -1,10 +1,10 @@
-/* Pedidos feitos pelos botões do site ("Varrer agora" e IA), sem nenhuma chave no navegador.
+/* Pedidos feitos pelos botões do site ("Varrer agora", "Atualizar" de um ativo e IA), sem nenhuma chave no navegador.
    O site publica um texto curto num tópico público do ntfy; a rodada da corrente, que fica esperando o próximo horário,
    escuta esse tópico e executa o pedido com as chaves guardadas nos secrets do GitHub.
    Uso no workflow: node scripts/comandos.js <pasta-dados> <segundos>
    Na mesma espera, manda o aviso de 30 min antes das notícias fortes (scripts/noticias.js).
 
-   O tópico é público (está no código do site). Por isso só três pedidos são aceitos, nada do texto chega ao shell,
+   O tópico é público (está no código do site). Por isso só quatro tipos de pedido são aceitos, nada do texto chega ao shell,
    e há limites: a cota da Twelve Data fica reservada para a varredura automática e a IA tem um teto por dia. */
 'use strict';
 const fs = require('fs');
@@ -15,19 +15,19 @@ globalThis.MA = globalThis.MA || {};
 if (!globalThis.MA.DEFAULT_ASSETS) require('../js/config.js');
 
 const PEDIDOS = 'trade-analyser-pedidos-k7q2xw', STATUS = 'trade-analyser-status-k7q2xw'; // iguais em js/app.js
-const COTA = 790, POR_MANUAL = 30; // consultas da Twelve Data
+const COTA = 790, POR_MANUAL = 30, POR_ATIVO = 8; // consultas da Twelve Data (um ativo: M15/H1/D1 + H1 da força das moedas)
 const IA_DIA = 40, VELHO = 900, INTERVALO = 60;   // IA por dia; pedido com mais de 15 min é ignorado; 1 varredura manual por minuto
 const dia = (t) => new Date(t * 1000).toISOString().slice(0, 10);
 const readJson = (f, d) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return d; } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/* Texto do pedido -> {tipo:'varrer'} | {tipo:'ia', alvo:'rank'|ATIVO} | null */
+/* Texto do pedido -> {tipo:'varrer'} | {tipo:'varrer', alvo:ATIVO} | {tipo:'ia', alvo:'rank'|ATIVO} | null */
 function parsePedido(txt) {
   const s = String(txt == null ? '' : txt).trim();
   if (s === 'varrer') return { tipo: 'varrer' };
   if (s === 'ia') return { tipo: 'ia', alvo: 'rank' };
-  const m = /^ia:([A-Z0-9]{3,10})$/.exec(s);
-  return m && globalThis.MA.DEFAULT_ASSETS.some((a) => a.enabled && a.name === m[1]) ? { tipo: 'ia', alvo: m[1] } : null;
+  const m = /^(ia|varrer):([A-Z0-9]{3,10})$/.exec(s);
+  return m && globalThis.MA.DEFAULT_ASSETS.some((a) => a.enabled && a.name === m[2]) ? { tipo: m[1], alvo: m[2] } : null;
 }
 
 /* Consultas já gastas hoje (dia UTC, quando a cota da Twelve Data zera). */
@@ -40,8 +40,10 @@ function gastoHoje(scan, now) {
 function decide(p, msgTime, now, scan, ia) {
   if (!p || now - msgTime > VELHO) return { acao: 'ignora' };
   if (p.tipo === 'varrer') {
-    if (scan.t >= msgTime || now - (scan.t || 0) < INTERVALO) return { acao: 'pronto', txt: 'A nuvem acabou de varrer.' };
-    if (gastoHoje(scan, now) + POR_MANUAL + custoRestante(now) > COTA)
+    // quando o ativo pedido (ou todos) foi analisado pela última vez
+    const a = p.alvo && (scan.assets || []).find((x) => x.name === p.alvo), visto = p.alvo ? (a && a.scanT) || scan.tCompleta || 0 : scan.tCompleta || scan.t || 0;
+    if (visto >= msgTime || now - visto < INTERVALO) return { acao: 'pronto', txt: 'A nuvem acabou de varrer.' };
+    if (gastoHoje(scan, now) + (p.alvo ? POR_ATIVO : POR_MANUAL) + custoRestante(now) > COTA)
       return { acao: 'nega', txt: 'Sem cota sobrando hoje na Twelve Data: o resto está reservado para a varredura automática. Zera às 21:00.' };
     return { acao: 'executa' };
   }
@@ -95,7 +97,7 @@ async function atende(msg, { dir, now, fetchFn, deps, log = console.log }) {
   await avisa(fetchFn, msg.id, 'recebido');
   try {
     await deps.baixa(); // pega o que outra rodada possa ter salvo
-    if (p.tipo === 'varrer') await deps.varre(); else await deps.ia(p.alvo);
+    if (p.tipo === 'varrer') await deps.varre(p.alvo); else await deps.ia(p.alvo);
     copia(dir, msg.id);
     await deps.salva();
     await avisa(fetchFn, msg.id, 'pronto');
@@ -145,7 +147,7 @@ if (require.main === module) {
   const deps = {
     baixa: () => roda('bash', [aqui('dados.sh'), 'baixa', dir], 120000),
     salva: () => roda('bash', [aqui('dados.sh'), 'salva', dir], 120000),
-    varre: () => roda(process.execPath, [aqui('scan.js'), dir], 12 * 60000),
+    varre: (alvo) => roda(process.execPath, [aqui('scan.js'), dir, ...(alvo ? [alvo] : [])], 12 * 60000),
     ia: (alvo) => roda(process.execPath, [aqui('ia.js'), dir, alvo], 3 * 60000),
   };
   // junto com a escuta: aviso 30 min antes de cada notícia forte (scripts/noticias.js)

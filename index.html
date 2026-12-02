@@ -16,7 +16,7 @@
       <span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-6 4 4 7-9"/><path d="M15 6h4v4"/></svg></span>
       <span>Analisador de Mercado<small>Sinais M15 · Londres e Nova York</small></span>
     </div>
-    <div class="live" title="A nuvem varre os ativos a cada 15 min na abertura de Londres e a cada 30 min depois"><i></i><span>varredura automática 04h–17h30</span></div>
+    <div class="live" title="A nuvem varre a cada 15 min das 04:00 às 07:45 (sem aviso) e a cada 30 min das 08:00 às 17:30"><i></i><span>avisos 08h–17h30</span></div>
   </header>
 
   <main>
@@ -34,7 +34,7 @@
         <span>Ativo</span><span>D1 H4 H1 M15</span><span>Setup</span><span>Score</span><span>Status</span><span>Atualizado</span>
       </div>
       <div id="list"></div>
-      <p class="muted">O score mede a qualidade da área. Score alto sozinho não é ENTRADA: só o status <b>ENTRADA</b> (com gatilho) é sinal. O que falta aparece em cada ativo.</p>
+      <p class="muted">Só o status <b>ENTRADA</b> é sinal. Toque num ativo para ver o gráfico e atualizar só ele.</p>
       <div class="card" id="news-box"></div>
       <div class="card" id="history"></div>
     </section>
@@ -45,6 +45,7 @@
         <button id="btn-back">← Painel</button>
         <h1 id="d-title"></h1>
         <span id="d-status"></span>
+        <span class="right"><button id="btn-scan-one" class="primary">Atualizar</button> <span id="d-scan" class="muted"></span></span>
       </div>
       <div class="tf-tabs" id="tf-tabs">
         <button data-tf="D1">D1</button><button data-tf="H4">H4</button><button data-tf="H1">H1</button><button data-tf="M15" class="active">M15</button>
@@ -68,7 +69,7 @@
   </main>
 
 
-  <footer>Ferramenta de estudo e apoio à decisão. <strong>Não é recomendação de investimento.</strong> Dados: Twelve Data, varredura automática nos dias úteis das 04:00 às 17:30 de Brasília. Gráficos: TradingView Lightweight Charts.</footer>
+  <footer>Ferramenta de estudo e apoio à decisão. <strong>Não é recomendação de investimento.</strong> Dados: Twelve Data. Avisos nos dias úteis das 08:00 às 17:30 de Brasília. Gráficos: TradingView Lightweight Charts.</footer>
 
   <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js" integrity="sha384-OK7vELvjHdhUFi31JYioPIcRHTROLdcDa6ZsNWgvgLaKj+9JqhU0Ad8g4wz3CXjA" crossorigin="anonymous"></script>
   <script src="js/config.js"></script>

@@ -15,9 +15,9 @@ const fs = require('fs'); globalThis.localStorage = { getItem: () => null, setIt
 for (const f of ['config', 'indicators', 'data', 'analysis', 'risk', 'setups', 'backtest']) require('../js/' + f + '.js');
 const MA = globalThis.MA, D = __dirname + '/../.bt-data-mt5/';
 const CUT = Date.UTC(2025, 6, 1) / 1000, MAX = 96;
-const raw = JSON.parse(fs.readFileSync(__dirname + '/../backtest-result-mt5.json'));
+const raw = JSON.parse(fs.readFileSync(process.env.BT_FILE || __dirname + '/../backtest-result-mt5.json'));
 const V = {}, SPREAD = {};
-for (const a of MA.DEFAULT_ASSETS.filter((x) => x.enabled)) { const f = JSON.parse(fs.readFileSync(D + a.name + '.json')); V[a.name] = f; SPREAD[a.name] = Math.max(f.spread || 0, a.spread || 0); }
+for (const a of MA.DEFAULT_ASSETS.filter((x) => x.enabled || x.forca)) { const f = JSON.parse(fs.readFileSync(D + a.name + '.json')); V[a.name] = f; SPREAD[a.name] = Math.max(f.spread || 0, a.spread || 0); }
 const yahoo = (f) => { const j = JSON.parse(fs.readFileSync(D + f)).chart ? JSON.parse(fs.readFileSync(D + f)).chart.result[0] : null; return j.timestamp.map((t, i) => [t, j.indicators.quote[0].close[i]]).filter((x) => x[1] > 0); };
 const vix = JSON.parse(fs.readFileSync(D + 'vix.json')), dxy = yahoo('y_DXYNYB.json');
 

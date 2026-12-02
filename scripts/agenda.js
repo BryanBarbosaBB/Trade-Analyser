@@ -26,10 +26,8 @@ function isSlot(t) {
   return (h >= 7 && h < 11) || (h >= 11 && h <= 20 && t % 1800 === 0);
 }
 
-/* Toda varredura da agenda é completa. A rápida (scripts/scan.js modo 'rapida') fica disponível, sem uso na agenda. */
-const modo = () => 'completa';
-/* Consultas da Twelve Data por horário (estimativa para reservar a cota): ~16 em média (H1 só nas horas cheias, ETFs só no pregão). */
-const custo = () => 16;
+/* Consultas da Twelve Data por horário (estimativa para reservar a cota): ~12 em média com 8 ativos (H1 só nas horas cheias, ETFs só no pregão). */
+const custo = () => 12;
 
 /* Varre se o horário mais recente (até 30 min atrás) é de varredura e ainda não foi varrido. */
 function deveVarrer(now, ultima) {
@@ -53,14 +51,14 @@ const slotsPassados = (now) => slotsDoDia(now).filter((s) => s <= now).length;
 const custoRestante = (now) => slotsDoDia(now).filter((s) => s > now).reduce((a, s) => a + custo(s), 0);
 const custoPassado = (now) => slotsDoDia(now).filter((s) => s <= now).reduce((a, s) => a + custo(s), 0);
 
-module.exports = { slotsRestantes, slotsPassados, custoRestante, custoPassado, isSlot, modo, deveVarrer, espera, SLOT, ATRASO };
+module.exports = { slotsRestantes, slotsPassados, custoRestante, custoPassado, isSlot, deveVarrer, espera, SLOT, ATRASO };
 
 if (require.main === module) {
   const now = Math.floor(Date.now() / 1000);
   const [cmd, dir] = process.argv.slice(2);
   if (cmd === 'deve-varrer') {
     let ultima = 0;
-    try { ultima = JSON.parse(fs.readFileSync(path.join(dir || 'dados', 'scan.json'), 'utf8')).t || 0; } catch (e) {}
+    try { const s = JSON.parse(fs.readFileSync(path.join(dir || 'dados', 'scan.json'), 'utf8')); ultima = s.tCompleta || s.t || 0; } catch (e) {} // pedido de um ativo só não conta
     console.log('varrer=' + deveVarrer(now, ultima));
   } else if (cmd === 'espera') {
     console.log(Math.round(espera(now)));
