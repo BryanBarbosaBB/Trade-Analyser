@@ -292,7 +292,7 @@
     box.innerHTML = '<h3>SCALPING agora <small class="muted">(' + esc(SCALP_TXT) + ')</small></h3>' + (l.length
       ? l.map((r) => '<div class="scalp-item s-' + r.scalp.status + '" data-asset="' + esc(r.name) + '"><b>' + esc(r.name) + '</b> <span class="muted">' + fmt(r.price, r.digits) + '</span>' + scalpBadge(r.scalp) + scalpLinha(r.scalp, r.digits) + '</div>').join('')
       : '<p class="muted">Nenhum ativo com tendência clara e topo/fundo anterior a até 2 ATR do H1 agora.</p>') +
-      '<p class="muted">👀 = de olho no nível (aviso discreto no celular) · ⏳ = chegou no nível, esperando a vela M15 virar (aviso no celular) · ENTRAR = virou (aviso com entrada, stop e alvo).</p>';
+      '<p class="muted">Tendência pelo H1, nível e gatilho no M5. 👀 = de olho no topo/fundo do M5 · ⏳ = chegou nele, esperando a vela M5 virar · COMPRAR/VENDER = virou: só este vai para o celular, com entrada, stop e alvo (sair em até 1 h).</p>';
   }
 
   const fatorDe = (name) => (state.scan && state.scan.fator && state.scan.fator[name]) || null;
@@ -367,7 +367,7 @@
     const e = conta(h.filter((x) => !x.possivel && !x.madrugada && !x.pico && !x.scalp)), p = conta(h.filter((x) => x.possivel)), k = conta(h.filter((x) => x.pico)), sc = conta(h.filter((x) => x.scalp));
     const linha = (nome, c, cls) => '<div class="placar-item ' + cls + '"><b>' + nome + '</b><span class="big ' + (c.soma >= 0 ? 'up' : 'down') + '">' + rTxt(c.soma) + '</span><small>' +
       c.n + ' sinais · ' + c.g + ' ganharam · ' + c.p + ' perderam' + (c.ab ? ' · ' + c.ab + ' abertos' : '') + '</small></div>';
-    return '<div class="placar">' + linha('ENTRADA (avisadas)', e, '') + linha('PICO (scalping, avisado)', k, '') + linha('SCALPING na zona (avisado)', sc, '') + linha('POSSÍVEL (só no site, sem aviso)', p, 'muted') + '</div>' +
+    return '<div class="placar">' + linha('ENTRADA (avisadas)', e, '') + linha('PICO (scalping, avisado)', k, '') + linha('SCALPING M5 (avisado)', sc, '') + linha('POSSÍVEL (só no site, sem aviso)', p, 'muted') + '</div>' +
       '<p class="muted">Soma em R dos sinais já fechados (1R = o que se perde no stop). Com risco fixo de US$ X por operação, o resultado em dólar é a soma × X.</p>';
   }
 
@@ -375,7 +375,7 @@
     const h = (state.scan && state.scan.history) || [];
     $('history').innerHTML = '<h2>Sinais dos últimos 7 dias e resultado</h2>' + (h.length ? placar(h) : '') + (h.length
       ? '<div class="hist-wrap"><table><tr><th>Quando</th><th>Ativo</th><th>Direção</th><th>Setup</th><th class="num">Score</th><th>Entrada</th><th>SL</th><th>TP1</th><th>Alvo (TP3)</th><th title="Como o sinal terminou: alvo, stop ou, sem nenhum dos dois em 24 h, o preço de então. Aberto = onde está agora.">Resultado</th></tr>' +
-        h.map((x) => '<tr class="hist-row" data-asset="' + esc(x.asset) + '"><td>' + when(x.t) + '</td><td><b>' + esc(x.asset) + '</b>' + (x.madrugada ? ' <small class="muted" title="Saiu antes das 08:00, sem aviso. Às 08:00 só avisa se ainda não tocou o stop nem o TP1.">madrugada</small>' : '') + (x.atrasada ? ' <small class="possible" title="' + esc('Sinal das ' + when(x.sinal).slice(-5) + ' em ' + fmt(x.sinalEntry, x.digits) + '; avisado às 08:00 com o preço de então') + '">das ' + when(x.sinal).slice(-5) + '</small>' : '') + (x.pico ? ' <small class="pico" title="' + esc('Pico contra a tendência: ' + PICO_TXT) + '">pico</small>' : '') + (x.scalp ? ' <small class="pico" title="' + esc('SCALPING na zona: ' + SCALP_TXT) + '">scalping</small>' : '') + (x.possivel ? ' <small class="possible" title="' + esc('Não era ENTRADA: ' + (x.motivo || []).join('; ')) + '">possível</small>' : '') + '</td><td class="' + (x.dir === 'compra' ? 'up' : 'down') + '">' + esc(x.dir) +
+        h.map((x) => '<tr class="hist-row" data-asset="' + esc(x.asset) + '"><td>' + when(x.t) + '</td><td><b>' + esc(x.asset) + '</b>' + (x.madrugada ? ' <small class="muted" title="Saiu antes das 08:00, sem aviso. Às 08:00 só avisa se ainda não tocou o stop nem o TP1.">madrugada</small>' : '') + (x.atrasada ? ' <small class="possible" title="' + esc('Sinal das ' + when(x.sinal).slice(-5) + ' em ' + fmt(x.sinalEntry, x.digits) + '; avisado às 08:00 com o preço de então') + '">das ' + when(x.sinal).slice(-5) + '</small>' : '') + (x.pico ? ' <small class="pico" title="' + esc('Pico contra a tendência: ' + PICO_TXT) + '">pico</small>' : '') + (x.scalp ? ' <small class="pico" title="' + esc('SCALPING M5: ' + SCALP_TXT) + '">scalping</small>' : '') + (x.possivel ? ' <small class="possible" title="' + esc('Não era ENTRADA: ' + (x.motivo || []).join('; ')) + '">possível</small>' : '') + '</td><td class="' + (x.dir === 'compra' ? 'up' : 'down') + '">' + esc(x.dir) +
           '</td><td>' + esc(x.setup) + '</td><td class="num">' + x.score + '</td><td>' + fmt(x.entry, x.digits) + '</td><td class="down">' + fmt(x.sl, x.digits) +
           '</td><td class="up">' + fmt(x.tp1, x.digits) + '</td><td class="up">' + fmt(x.tp3, x.digits) + '</td><td class="num">' + resTxt(x) + '</td></tr>').join('') + '</table></div>' +
         '<p class="muted"><span class="possible">possível</span> = POSSÍVEL ENTRADA (' + POSSIVEL_TXT + '; não vai mais para o celular). Saída do teste: stop ou alvo de 5R; sem nenhum dos dois em 24 h, fecha no preço.</p>'
@@ -395,7 +395,7 @@
     const v = await getJson(rawUrl(state.ref, 'velas/' + encodeURIComponent(name) + '.json'));
     const un = (a) => a.map(([t, o, h, l, c]) => ({ t, o, h, l, c }));
     const now = scanTDe(name); // horário em que este ativo foi analisado (no botão de um ativo só, os outros ficam com o anterior)
-    const data = { M15: un(v.M15), H1: un(v.H1), D1: un(v.D1) };
+    const data = { M15: un(v.M15), H1: un(v.H1), D1: un(v.D1), ...(v.M5 ? { M5: un(v.M5) } : {}) }; // M5: SCALPING (js/scalp.js)
     data.H4 = MA.data.resample(data.H1, MA.data.TF_SEC.H4, MA.data.TF_SEC.H1, now);
     // NAS100/US30: mesma conversão ETF -> índice da varredura (varredura antiga, sem proporção salva, fica no ETF)
     const f = state.scan.fator, conv = f && MA.data.toIndex ? MA.data.toIndex(assetBy(name), data, (f[name] || {}).k) : { asset: assetBy(name), data, k: 1 };
@@ -436,29 +436,29 @@
   }
 
   /* SCALPING (js/scalp.js): tendência de venda -> se subir até o topo anterior, esperar a leve reversão e vender. NÃO validado. */
-  const SCALP_TXT = 'não validado: no histórico perdeu ~0,1R por operação com o spread (lab19 no M5, lab20 no M15)';
+  const SCALP_TXT = 'não validado: no histórico perdeu ~0,2R por operação com o spread (lab22)';
   function scalpBadge(sc) {
     if (!sc || !sc.status) return '';
-    const t = { ENTRAR: 'Entrar agora: a vela M15 virou na zona', ZONA: 'Chegou na zona: esperando a leve reversão', OLHO: 'Fique de olho: zona à frente' }[sc.status];
+    const t = { ENTRAR: 'Entrar agora: a vela M5 virou no nível', ZONA: 'Chegou na zona: esperando a leve reversão', OLHO: 'Fique de olho: zona à frente' }[sc.status];
     return ' <span class="badge b-SCALP s-' + sc.status + '" title="' + esc(t + ' (' + SCALP_TXT + ')') + '">SCALPING' + (sc.status === 'OLHO' ? ' 👀' : sc.status === 'ZONA' ? ' ⏳' : '') + '</span>';
   }
   function scalpLinha(sc, digits) {
     if (!sc || !sc.status) return '';
     const cls = sc.dir === 'compra' ? 'up' : 'down', D = sc.dir.toUpperCase(), sobe = sc.dir === 'venda' ? 'subir' : 'cair';
-    if (sc.status === 'ENTRAR') return '<small class="pico"><b>SCALPING ' + D + '</b> @ ' + fmt(sc.entry, digits) + ' · SL ' + fmt(sc.sl, digits) + ' · alvo ' + fmt(sc.tp, digits) + ' (' + sc.alvoR + 'R, até ' + sc.maxHoras + ' h)</small>';
-    if (sc.status === 'ZONA') return '<small class="pico-perto">⏳ <b>SCALPING <span class="' + cls + '">' + D + '</span></b>: chegou no ' + (sc.dir === 'venda' ? 'topo' : 'fundo') + ' anterior ' + fmt(sc.nivel, digits) + '. ' + (sc.dir === 'venda' ? 'Vender' : 'Comprar') + ' se uma vela M15 fechar ' + (sc.dir === 'venda' ? 'abaixo' : 'acima') + ' de <b>' + fmt(sc.gatilho, digits) + '</b></small>';
-    return '<small class="pico-perto">👀 <b>SCALPING <span class="' + cls + '">' + D + '</span></b> (tendência de ' + esc(sc.tendencia) + '): se ' + sobe + ' até <b>' + fmt(sc.nivel, digits) + '</b> (falta ' + fmt(sc.falta, digits) + '), esperar a leve reversão e ' + (sc.dir === 'venda' ? 'vender' : 'comprar') + '</small>';
+    if (sc.status === 'ENTRAR') return '<small class="pico"><b>SCALPING: ' + (sc.dir === 'venda' ? 'VENDER' : 'COMPRAR') + ' agora</b> @ ' + fmt(sc.entry, digits) + ' · SL ' + fmt(sc.sl, digits) + ' · alvo ' + fmt(sc.tp, digits) + ' (' + sc.alvoR + 'R, até ' + sc.maxMin + ' min)</small>';
+    if (sc.status === 'ZONA') return '<small class="pico-perto">⏳ <b>SCALPING <span class="' + cls + '">' + D + '</span></b>: chegou no ' + (sc.dir === 'venda' ? 'topo' : 'fundo') + ' do M5 ' + fmt(sc.nivel, digits) + '. ' + (sc.dir === 'venda' ? 'Vender' : 'Comprar') + ' se uma vela M5 fechar ' + (sc.dir === 'venda' ? 'abaixo' : 'acima') + ' de <b>' + fmt(sc.gatilho, digits) + '</b></small>';
+    return '<small class="pico-perto">👀 <b>SCALPING <span class="' + cls + '">' + D + '</span></b> (tendência de ' + esc(sc.tendencia) + ' no H1): se ' + sobe + ' até <b>' + fmt(sc.nivel, digits) + '</b> (topo/fundo do M5, falta ' + fmt(sc.falta, digits) + '), esperar a vela M5 virar e ' + (sc.dir === 'venda' ? 'vender' : 'comprar') + (sc.nivelH1 != null ? ' · zona maior no H1: ' + fmt(sc.nivelH1, digits) : '') + '</small>';
   }
   function scalpHtml(sc, d) {
     if (!sc || !sc.status) return '';
-    const st = { ENTRAR: '<span class="badge b-SCALP s-ENTRAR">ENTRAR</span>', ZONA: '<span class="muted">na zona, esperando a reversão</span>', OLHO: '<span class="muted">de olho</span>' }[sc.status];
+    const st = { ENTRAR: '<span class="badge b-SCALP s-ENTRAR">' + (sc.dir === 'venda' ? 'VENDER' : 'COMPRAR') + '</span>', ZONA: '<span class="muted">na zona, esperando a reversão</span>', OLHO: '<span class="muted">de olho</span>' }[sc.status];
     return '<div class="pico-box"><h3>SCALPING — <span class="' + (sc.dir === 'compra' ? 'up' : 'down') + '">' + sc.dir + '</span> ' + st + '</h3>' +
       '<p>' + esc(sc.texto[0].toUpperCase() + sc.texto.slice(1)) + '.</p>' +
       (sc.status === 'ENTRAR'
-        ? '<table><tr><td>Entrada</td><td>' + fmt(sc.entry, d) + '</td></tr><tr><td class="down">SL</td><td>' + fmt(sc.sl, d) + '</td></tr><tr><td class="up">Alvo (' + sc.alvoR + 'R)</td><td>' + fmt(sc.tp, d) + '</td></tr></table><p class="muted">Sair em até ' + sc.maxHoras + ' h se não bater stop nem alvo.</p>'
+        ? '<table><tr><td>Entrada</td><td>' + fmt(sc.entry, d) + '</td></tr><tr><td class="down">SL</td><td>' + fmt(sc.sl, d) + '</td></tr><tr><td class="up">Alvo (' + sc.alvoR + 'R)</td><td>' + fmt(sc.tp, d) + '</td></tr></table><p class="muted">Sair em até ' + sc.maxMin + ' min se não bater stop nem alvo.</p>'
         : sc.status === 'ZONA'
-          ? '<p class="muted">Ponta até agora: ' + fmt(sc.ponta, d) + '. O stop fica além da ponta; alvo 2R; sair em até 4 h. A nuvem olha este ativo a cada 15 min e avisa no celular quando virar.</p>'
-          : '<p class="muted">Zona: ' + fmt(sc.nivel, d) + ' · falta ' + fmt(sc.falta, d) + ' (' + fmt(sc.faltaATR, 2) + ' ATR do H1). Quando estiver a até 0,5 ATR, a nuvem passa a olhar este ativo a cada 15 min.</p>') +
+          ? '<p class="muted">Ponta até agora: ' + fmt(sc.ponta, d) + '. O stop fica além da ponta; alvo 1R; sair em até 1 h. A nuvem olha este ativo a cada 15 min e avisa no celular quando a vela M5 virar.</p>'
+          : '<p class="muted">Nível do M5: ' + fmt(sc.nivel, d) + ' · falta ' + fmt(sc.falta, d) + ' (' + fmt(sc.faltaATR, 2) + ' ATR do M5)' + (sc.nivelH1 != null ? ' · zona maior no H1: ' + fmt(sc.nivelH1, d) : '') + '. A até 1,5 ATR do M5, a nuvem olha este ativo a cada 15 min.</p>') +
       '<p class="muted">' + SCALP_TXT + '.</p></div>';
   }
 

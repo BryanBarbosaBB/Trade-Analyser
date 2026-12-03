@@ -17,7 +17,7 @@ globalThis.localStorage = { getItem: () => null, setItem: () => {} };
 for (const f of ['config', 'indicators', 'data', 'analysis', 'risk', 'news', 'macro', 'pico', 'scalp', 'setups']) require('../js/' + f + '.js');
 const MA = globalThis.MA;
 
-const INTERVAL = { M15: '15min', H1: '1h', D1: '1day' };
+const INTERVAL = { M5: '5min', M15: '15min', H1: '1h', D1: '1day' };
 const TF_SEC = MA.data.TF_SEC;
 const PER_MIN = 7;                    // plano grátis: 8 requisições por minuto
 const HISTORY_MAX = 100, HISTORY_DIAS = 7; // histórico: só os sinais dos últimos 7 dias
@@ -239,7 +239,7 @@ async function runScan({ dir, key, topic, tg, fetchFn = fetch, now = Math.floor(
     if (!lidas[asset.name]) {
       const st = readJson(path.join(dir, 'velas', asset.name + '.json'), {});
       lidas[asset.name] = {};
-      for (const tf of ['M15', 'H1', 'D1']) lidas[asset.name][tf] = MA.data.semFimDeSemana(unpack(st[tf]));
+      for (const tf of ['M5', 'M15', 'H1', 'D1']) lidas[asset.name][tf] = MA.data.semFimDeSemana(unpack(st[tf]));
     }
     return lidas[asset.name];
   };
@@ -285,7 +285,11 @@ async function runScan({ dir, key, topic, tg, fetchFn = fetch, now = Math.floor(
       data.M15 = await velasDe(asset, 'M15', true);
       data.H1 = await velasDe(asset, 'H1', true);
       data.D1 = await velasDe(asset, 'D1', true);
-      fs.writeFileSync(file, JSON.stringify({ t: now, M15: pack(data.M15), H1: pack(data.H1), D1: pack(data.D1) }));
+      // SCALPING (js/scalp.js): o M5 só dos ativos com tendência firme no H1, das 04:00 às 17:59 de Brasília (poupa consultas)
+      if (MA.scalp && MA.scalp.tendencia(data.H1, now)) {
+        try { data.M5 = await velasDe(asset, 'M5', true); } catch (e) { log(asset.name, 'M5:', e.message); }
+      }
+      fs.writeFileSync(file, JSON.stringify({ t: now, M15: pack(data.M15), H1: pack(data.H1), D1: pack(data.D1), ...(data.M5 ? { M5: pack(data.M5) } : {}) }));
       data.H4 = MA.data.resample(data.H1, TF_SEC.H4, TF_SEC.H1, now);
       out.forca[asset.name] = settings.forca;
       const conv = MA.data.toIndex(asset, data, (out.fator[asset.name] || {}).k); // NAS100/US30 na escala do índice
@@ -374,39 +378,24 @@ async function runScan({ dir, key, topic, tg, fetchFn = fetch, now = Math.floor(
         log('  -> PICO alerta ' + (sent ? 'enviado' : 'NÃO enviado') + (tg && tg.token ? ' | Telegram ' + (sentTg ? 'enviado' : 'NÃO enviado') : ''));
         if (sent || sentTg || !(topic || (tg && tg.token))) { out.picoVisto[asset.name + '|' + pk.dir] = pk.pontaT; out.history.unshift(item); }
       }
-      // SCALPING (js/scalp.js, pedido do usuário): chegou na zona e virou. Aviso próprio, NÃO validado (lab19/lab20). Um aviso por zona.
-      const sc = s.scalp, sk = sc && asset.name + '|' + sc.zonaT;
+      // SCALPING no M5 (js/scalp.js, pedido do usuário): aviso só na hora de entrar, dizendo COMPRAR ou VENDER. NÃO validado
+      // (lab21/lab22). Um aviso por gatilho. O de olho e o na zona ficam só no site.
+      const sc = s.scalp, sk = sc && asset.name + '|' + sc.gatilhoT;
       if (sc && sc.status === 'ENTRAR' && !quieto && !velho && !out.scalpVisto[sk] && !(pk && pk.status === 'PICO')) {
-        const kk = sc.dir === 'compra' ? 1 : -1, R = Math.abs(sc.entry - sc.sl);
-        const item = { t: now, candle: s.updated, asset: asset.name, setup: 'Scalping na zona', dir: sc.dir, score: '—', digits: s.digits,
-          entry: sc.entry, sl: sc.sl, tp1: +(sc.entry + kk * R).toFixed(s.digits), tp3: sc.tp, scalp: true, maxVelas: sc.maxHoras * 4, nivel: sc.nivel };
-        const title = 'SCALPING ' + sc.dir.toUpperCase() + ' ' + asset.name + ' (não validado)';
-        const msg = [sc.dir.toUpperCase() + ' ' + asset.name + ' @ ' + fx(sc.entry) + (asset.proxy ? ' (estimado pelo ' + asset.td + ')' : ''),
-          'SL ' + fx(sc.sl) + ' | alvo (' + sc.alvoR + 'R) ' + fx(sc.tp), 'Sair em até ' + sc.maxHoras + ' h se não bater stop nem alvo.',
+        const kk = sc.dir === 'compra' ? 1 : -1, R = Math.abs(sc.entry - sc.sl), acao = kk > 0 ? 'COMPRAR' : 'VENDER';
+        const item = { t: now, candle: s.updated, asset: asset.name, setup: 'Scalping M5', dir: sc.dir, score: '—', digits: s.digits,
+          entry: sc.entry, sl: sc.sl, tp1: sc.tp, tp3: sc.tp, scalp: true, maxVelas: Math.max(1, Math.round(sc.maxMin / 15)), nivel: sc.nivel };
+        const title = 'SCALPING: ' + acao + ' ' + asset.name + ' agora';
+        const msg = [acao + ' ' + asset.name + ' @ ' + fx(sc.entry) + (asset.proxy ? ' (estimado pelo ' + asset.td + ')' : ''),
+          'SL ' + fx(sc.sl) + ' | alvo (' + sc.alvoR + 'R) ' + fx(sc.tp), 'Sair em até ' + sc.maxMin + ' min se não bater stop nem alvo.',
           sc.texto[0].toUpperCase() + sc.texto.slice(1) + '.',
-          'Não validado: no histórico esse padrão perdeu ~0,1R por operação (scripts/lab19.js e lab20.js).',
+          'Não validado: no histórico esse scalping perdeu ~0,2R por operação com o spread (scripts/lab22.js).',
           ...(noticiaLinha(r, now) ? [noticiaLinha(r, now)] : []),
-          'Sinal das ' + horaBR(now) + ' (Brasília), vela M15 fechada às ' + horaBR(s.updated + TF_SEC.M15).slice(-5)].join('\n');
-        const sent = await notify(fetchFn, topic, title, msg, SITE + '?s=' + now + '#' + asset.name, 4);
+          'Sinal das ' + horaBR(now) + ' (Brasília)'].join('\n');
+        const sent = await notify(fetchFn, topic, title, msg, SITE + '?s=' + now + '#' + asset.name, 5);
         const sentTg = await telegram(fetchFn, tg, title + '\n' + msg + '\n' + SITE + '#' + asset.name);
         log('  -> SCALPING alerta ' + (sent ? 'enviado' : 'NÃO enviado') + (tg && tg.token ? ' | Telegram ' + (sentTg ? 'enviado' : 'NÃO enviado') : ''));
         if (sent || sentTg || !(topic || (tg && tg.token))) { out.scalpVisto[sk] = now; out.history.unshift(item); }
-      }
-      // SCALPING de olho (👀, aviso discreto) e na zona (⏳): um aviso de cada por zona, pedido do usuário. Não vão ao histórico.
-      const ska = sc && sk + '|' + sc.status;
-      if (sc && (sc.status === 'OLHO' || sc.status === 'ZONA') && !quieto && !velho && !out.scalpVisto[ska] && !(sc.status === 'OLHO' && out.scalpVisto[sk + '|ZONA'])) {
-        const D = sc.dir.toUpperCase(), venda = sc.dir === 'venda';
-        const title = sc.status === 'OLHO'
-          ? 'SCALPING de olho: ' + asset.name + ' ' + D + ' se ' + (venda ? 'subir' : 'cair') + ' até ' + fx(sc.nivel)
-          : 'SCALPING na zona: ' + asset.name + ' ' + D + ' se M15 fechar ' + (venda ? 'abaixo' : 'acima') + ' de ' + fx(sc.gatilho);
-        const msg = [sc.texto[0].toUpperCase() + sc.texto.slice(1) + '.',
-          sc.status === 'OLHO' ? 'Preço agora ' + fx(s.price) + ' (falta ' + fx(sc.falta) + '). Ainda não é entrada.'
-            : 'Preço agora ' + fx(s.price) + ', ponta ' + fx(sc.ponta) + '. Ainda não é entrada: o aviso SCALPING ' + D + ' sai quando a vela virar.',
-          'Não validado: no histórico esse padrão perdeu ~0,1R por operação (scripts/lab19.js e lab20.js).'].join('\n');
-        const sent = await notify(fetchFn, topic, title, msg, SITE + '?s=' + now + '#' + asset.name, sc.status === 'OLHO' ? 2 : 4);
-        const sentTg = await telegram(fetchFn, tg, title + '\n' + msg + '\n' + SITE + '#' + asset.name, sc.status === 'OLHO');
-        log('  -> SCALPING ' + sc.status + ' aviso ' + (sent ? 'enviado' : 'NÃO enviado') + (tg && tg.token ? ' | Telegram ' + (sentTg ? 'enviado' : 'NÃO enviado') : ''));
-        if (sent || sentTg || !(topic || (tg && tg.token))) out.scalpVisto[ska] = now;
       }
     } catch (e) {
       out.errors[asset.name] = e.message;
@@ -420,11 +409,11 @@ async function runScan({ dir, key, topic, tg, fetchFn = fetch, now = Math.floor(
   for (const k of Object.keys(out.alerted)) if (analyzed.has(assetOfKey(k)) && !active.has(k)) delete out.alerted[k];
   for (const k in prev.ultimoP || {}) if (!out.ultimoP[k] && now - prev.ultimoP[k] < POSS_PAUSA) out.ultimoP[k] = prev.ultimoP[k];
   const ligados = new Set(assets.map((a) => a.name));
-  // ativos perto do PICO ou do SCALPING (na zona ou a até 0,5 ATR do H1 dela): a agenda varre só eles às :15/:45
+  // ativos perto do PICO ou do SCALPING (na zona ou a até 1,5 ATR do M5 do nível): a agenda varre só eles às :15/:45
   // (scripts/agenda.js). No máximo 3, para caber na reserva de consultas; o PICO vem primeiro, depois quem está na zona.
   const prio = (a) => (a.pico && (a.pico.status === 'PERTO' || a.pico.status === 'PICO') ? 0
     : a.scalp && (a.scalp.status === 'ZONA' || a.scalp.status === 'ENTRAR') ? 1
-    : a.scalp && a.scalp.status === 'OLHO' && a.scalp.faltaATR <= MA.scalp.P.vigiaATR ? 2 + a.scalp.faltaATR : null);
+    : a.scalp && a.scalp.status === 'OLHO' && a.scalp.faltaATR <= 1.5 ? 2 + a.scalp.faltaATR : null);
   out.perto = out.assets.filter((a) => prio(a) != null).sort((a, b) => prio(a) - prio(b)).slice(0, 3).map((a) => a.name);
   // resultado de cada sinal do histórico (coluna Resultado do site); o que já fechou não muda
   for (const h of out.history) if (m15De[h.asset] && !(h.res && h.res.fim)) { const r = resultado(h, m15De[h.asset], now); if (r) h.res = r; }

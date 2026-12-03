@@ -15,7 +15,7 @@ globalThis.MA = globalThis.MA || {};
 if (!globalThis.MA.DEFAULT_ASSETS) require('../js/config.js');
 
 const PEDIDOS = 'trade-analyser-pedidos-k7q2xw', STATUS = 'trade-analyser-status-k7q2xw'; // iguais em js/app.js
-const COTA = 790, POR_MANUAL = 30, POR_ATIVO = 8; // consultas da Twelve Data (um ativo: M15/H1/D1 + H1 da força das moedas)
+const COTA = 790, POR_MANUAL = 30, POR_ATIVO = 9; // consultas da Twelve Data (um ativo: M5/M15/H1/D1 + H1 da força das moedas)
 const IA_DIA = 40, VELHO = 900, INTERVALO = 60;   // IA por dia; pedido com mais de 15 min é ignorado; 1 varredura manual por minuto
 const dia = (t) => new Date(t * 1000).toISOString().slice(0, 10);
 const readJson = (f, d) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return d; } };

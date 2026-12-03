@@ -3,7 +3,7 @@
 (function (MA) {
   'use strict';
   const INTERVAL = { M15: '15min', H1: '1h', D1: '1day' };
-  const TF_SEC = { M15: 900, H1: 3600, H4: 14400, D1: 86400 };
+  const TF_SEC = { M5: 300, M15: 900, H1: 3600, H4: 14400, D1: 86400 };
   const PER_MIN = 7;           // margem abaixo do limite de 8/min
   const MIN_CACHE_SEC = 300;   // não rebusca antes de 5 min (fins de semana, mercado fechado)
   const calls = [];            // timestamps (ms) das últimas chamadas

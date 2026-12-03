@@ -33,10 +33,10 @@ function isVigia(t) {
   const d = new Date(t * 1000), dow = d.getUTCDay(), h = d.getUTCHours();
   return dow >= 1 && dow <= 5 && h >= 11 && h <= 20;
 }
-const CUSTO_VIGIA = 3; // reserva por horário de vigia (até 3 ativos perto)
+const CUSTO_VIGIA = 6; // reserva por horário de vigia (até 3 ativos perto, M15 + M5 de cada)
 
 /* Consultas da Twelve Data por horário (estimativa para reservar a cota): ~12 em média com 8 ativos (H1 só nas horas cheias, ETFs só no pregão). */
-const custo = () => 12;
+const custo = () => 16; // M15/H1/D1 + M5 dos ativos com tendência firme no H1 (SCALPING)
 
 /* Varre se o horário mais recente é de varredura completa e ainda não foi varrido; no horário de vigia, só se há ativo perto do PICO. */
 function deveVarrer(now, ultima, ultimaQualquer = ultima, perto = 0) {
