@@ -13,7 +13,7 @@
 
   MA.DEFAULT_ASSETS = [
     { name: 'XAUUSD', td: 'XAU/USD', pip: 0.1,    pipValue: 10,  digits: 2, spread: 0.35, enabled: true },
-    { name: 'NAS100', td: 'QQQ',     pip: 0.01,   pipValue: 0,   digits: 2, spread: 0.03, enabled: true, proxy: 'ETF QQQ', index: '^NDX', ratio: 41.09 },
+    { name: 'NAS100', td: 'QQQ',     pip: 0.01,   pipValue: 0,   digits: 2, spread: 0.03, enabled: false, proxy: 'ETF QQQ', index: '^NDX', ratio: 41.09 },
     { name: 'US30',   td: 'DIA',     pip: 0.01,   pipValue: 0,   digits: 2, spread: 0.03, enabled: true, proxy: 'ETF DIA', index: '^DJI', ratio: 100.11 },
     { name: 'GBPJPY', td: 'GBP/JPY', pip: 0.01,   pipValue: 6.5, digits: 3, spread: 0.025, enabled: false, forca: true },
     { name: 'CADJPY', td: 'CAD/JPY', pip: 0.01,   pipValue: 6.5, digits: 3, spread: 0.025, enabled: false, forca: true },

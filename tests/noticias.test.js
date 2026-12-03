@@ -24,7 +24,8 @@ test('notícias: agrupa por horário e moeda, só alto impacto e só moedas dos 
   assert.deepEqual(g.map((x) => x.moeda), ['EUR', 'USD', 'CAD'], 'GBP: nenhum ativo ligado usa mais');
   const usd = g.find((x) => x.moeda === 'USD');
   assert.deepEqual(usd.titulos, ['Non-Farm Employment Change', 'Unemployment Rate']);
-  for (const n of ['XAUUSD', 'NAS100', 'US30', 'EURUSD', 'USDJPY']) assert.ok(usd.afeta.includes(n), n);
+  for (const n of ['XAUUSD', 'US30', 'EURUSD', 'USDJPY']) assert.ok(usd.afeta.includes(n), n);
+  assert.ok(!usd.afeta.includes('NAS100'), 'NAS100 desligado');
   assert.ok(!usd.afeta.includes('GBPJPY'));
   const m = mensagem(usd, T0 + 3600);
   assert.equal(m.title, 'Notícia forte em 30 min: USD às 10:30');

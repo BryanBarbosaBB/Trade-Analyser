@@ -250,11 +250,15 @@
   function statusLine() {
     const s = state.scan;
     if (!s) { if (state.note) setStatus(state.note); return; }
-    const ago = Math.round((Date.now() / 1000 - s.t) / 60);
+    // varredura de um ativo só (botão Atualizar <ATIVO>) não conta como varredura de todos
+    const tc = s.tCompleta || s.t, so = /^ativo:/.test(s.modo || '') ? s.modo.slice(6) : null;
+    const ago = Math.round((Date.now() / 1000 - tc) / 60);
     const agoTxt = ago < 1 ? 'agora' : ago < 120 ? 'há ' + ago + ' min' : 'há ' + Math.round(ago / 60) + ' h';
     const n = Object.keys(s.errors || {}).length;
-    setStatus((state.note ? state.note + ' — ' : '') + 'Última varredura: ' + when(s.t) + ' (' + agoTxt + ')' + (n ? ' · ' + n + ' com erro' : '') +
-      ' · ' + SCHEDULE);
+    const unicos = (s.assets || []).filter((a) => a.scanT && a.scanT > tc).map((a) => a.name + ' às ' + when(a.scanT).slice(-5));
+    setStatus((state.note ? state.note + ' — ' : '') + 'Última varredura de todos: ' + when(tc) + ' (' + agoTxt + ')' +
+      (unicos.length ? ' · só ' + unicos.join(', ') + ' depois disso' : so ? ' · ' + so + ' atualizado às ' + when(s.t).slice(-5) : '') +
+      (n ? ' · ' + n + ' com erro' : '') + ' · ' + SCHEDULE);
     $('setup-hint').classList.add('hidden');
   }
 
@@ -271,7 +275,7 @@
       return '<div class="row" data-asset="' + esc(r.name) + '">' +
         '<div class="c-name"><div class="name">' + esc(r.name) + '</div><div class="price">' + fmt(r.price, r.digits) + (r.proxy ? ' <small title="' + esc(proxyInfo(r.name)) + '">' + (fatorDe(r.name) ? 'estimado' : esc(r.td)) + '</small>' : '') + '</div></div>' +
         '<div class="c-arrows arrows">' + ['D1', 'H4', 'H1', 'M15'].map((k) => arrow(r.bias[k])).join('') + '</div>' +
-        '<div class="c-setup setup-txt">' + setup + (r.news ? '<small class="' + (r.news.block ? 'err' : 'warn-txt') + '">📰 ' + (r.news.block ? 'Notícia forte agora (sem ENTRADA): ' : 'Próxima notícia forte: ') + esc(r.news.texto) + '</small>' : '') +
+        '<div class="c-setup setup-txt">' + setup + picoLinha(r.pico, r.digits) + (r.news ? '<small class="' + (r.news.block ? 'err' : 'warn-txt') + '">📰 ' + (r.news.block ? 'Notícia forte agora (sem ENTRADA): ' : 'Próxima notícia forte: ') + esc(r.news.texto) + '</small>' : '') +
           (e ? '<small class="err">' + esc(e) + '</small>' : '') + '</div>' +
         '<div class="c-score score">' + r.score + '<span class="bar"><i style="width:' + r.score + '%"></i></span></div>' +
         '<div class="c-status">' + badge(r.status) + '</div>' +
@@ -340,6 +344,7 @@
     if (!r) return agoraR(x);
     if (r.fim === 'alvo') return '<span class="up res" title="bateu o alvo (TP3)">✓ alvo ' + rTxt(r.r) + '</span>';
     if (r.fim === 'stop') return '<span class="down res" title="bateu o stop">✗ stop −1R</span>';
+    if (r.fim === 'tempo') return '<span class="' + (r.r >= 0 ? 'up' : 'down') + ' res" title="sem stop nem alvo no tempo máximo: fechado no preço">' + (x.maxVelas || 96) / 4 + ' h ' + rTxt(r.r) + '</span>';
     if (r.fim === '24h') return '<span class="' + (r.r >= 0 ? 'up' : 'down') + ' res" title="sem stop nem alvo em 24 h: fechado no preço">24 h ' + rTxt(r.r) + '</span>';
     return '<span class="' + (r.r >= 0 ? 'up' : 'down') + '" title="ainda aberto: onde o preço está agora">aberto ' + rTxt(r.r) + '</span>';
   }
@@ -347,10 +352,10 @@
   function placar(h) {
     const conta = (a) => { const f = a.filter((x) => x.res && x.res.fim), g = f.filter((x) => x.res.r > 0).length;
       return { n: a.length, f: f.length, g, p: f.length - g, ab: a.length - f.length, soma: f.reduce((s, x) => s + x.res.r, 0) }; };
-    const e = conta(h.filter((x) => !x.possivel && !x.madrugada)), p = conta(h.filter((x) => x.possivel));
+    const e = conta(h.filter((x) => !x.possivel && !x.madrugada && !x.pico)), p = conta(h.filter((x) => x.possivel)), k = conta(h.filter((x) => x.pico));
     const linha = (nome, c, cls) => '<div class="placar-item ' + cls + '"><b>' + nome + '</b><span class="big ' + (c.soma >= 0 ? 'up' : 'down') + '">' + rTxt(c.soma) + '</span><small>' +
       c.n + ' sinais · ' + c.g + ' ganharam · ' + c.p + ' perderam' + (c.ab ? ' · ' + c.ab + ' abertos' : '') + '</small></div>';
-    return '<div class="placar">' + linha('ENTRADA (avisadas)', e, '') + linha('POSSÍVEL (só no site, sem aviso)', p, 'muted') + '</div>' +
+    return '<div class="placar">' + linha('ENTRADA (avisadas)', e, '') + linha('PICO (scalping, avisado)', k, '') + linha('POSSÍVEL (só no site, sem aviso)', p, 'muted') + '</div>' +
       '<p class="muted">Soma em R dos sinais já fechados (1R = o que se perde no stop). Com risco fixo de US$ X por operação, o resultado em dólar é a soma × X.</p>';
   }
 
@@ -358,7 +363,7 @@
     const h = (state.scan && state.scan.history) || [];
     $('history').innerHTML = '<h2>Sinais dos últimos 7 dias e resultado</h2>' + (h.length ? placar(h) : '') + (h.length
       ? '<div class="hist-wrap"><table><tr><th>Quando</th><th>Ativo</th><th>Direção</th><th>Setup</th><th class="num">Score</th><th>Entrada</th><th>SL</th><th>TP1</th><th>Alvo (TP3)</th><th title="Como o sinal terminou: alvo, stop ou, sem nenhum dos dois em 24 h, o preço de então. Aberto = onde está agora.">Resultado</th></tr>' +
-        h.map((x) => '<tr class="hist-row" data-asset="' + esc(x.asset) + '"><td>' + when(x.t) + '</td><td><b>' + esc(x.asset) + '</b>' + (x.madrugada ? ' <small class="muted" title="Saiu antes das 08:00, sem aviso. Às 08:00 só avisa se ainda não tocou o stop nem o TP1.">madrugada</small>' : '') + (x.atrasada ? ' <small class="possible" title="' + esc('Sinal das ' + when(x.sinal).slice(-5) + ' em ' + fmt(x.sinalEntry, x.digits) + '; avisado às 08:00 com o preço de então') + '">das ' + when(x.sinal).slice(-5) + '</small>' : '') + (x.possivel ? ' <small class="possible" title="' + esc('Não era ENTRADA: ' + (x.motivo || []).join('; ')) + '">possível</small>' : '') + '</td><td class="' + (x.dir === 'compra' ? 'up' : 'down') + '">' + esc(x.dir) +
+        h.map((x) => '<tr class="hist-row" data-asset="' + esc(x.asset) + '"><td>' + when(x.t) + '</td><td><b>' + esc(x.asset) + '</b>' + (x.madrugada ? ' <small class="muted" title="Saiu antes das 08:00, sem aviso. Às 08:00 só avisa se ainda não tocou o stop nem o TP1.">madrugada</small>' : '') + (x.atrasada ? ' <small class="possible" title="' + esc('Sinal das ' + when(x.sinal).slice(-5) + ' em ' + fmt(x.sinalEntry, x.digits) + '; avisado às 08:00 com o preço de então') + '">das ' + when(x.sinal).slice(-5) + '</small>' : '') + (x.pico ? ' <small class="pico" title="' + esc('Pico contra a tendência: ' + PICO_TXT) + '">pico</small>' : '') + (x.possivel ? ' <small class="possible" title="' + esc('Não era ENTRADA: ' + (x.motivo || []).join('; ')) + '">possível</small>' : '') + '</td><td class="' + (x.dir === 'compra' ? 'up' : 'down') + '">' + esc(x.dir) +
           '</td><td>' + esc(x.setup) + '</td><td class="num">' + x.score + '</td><td>' + fmt(x.entry, x.digits) + '</td><td class="down">' + fmt(x.sl, x.digits) +
           '</td><td class="up">' + fmt(x.tp1, x.digits) + '</td><td class="up">' + fmt(x.tp3, x.digits) + '</td><td class="num">' + resTxt(x) + '</td></tr>').join('') + '</table></div>' +
         '<p class="muted"><span class="possible">possível</span> = POSSÍVEL ENTRADA (' + POSSIVEL_TXT + '; não vai mais para o celular). Saída do teste: stop ou alvo de 5R; sem nenhum dos dois em 24 h, fecha no preço.</p>'
@@ -418,6 +423,26 @@
       : '<p class="muted">Nenhuma notícia de impacto alto ou médio.</p>');
   }
 
+  /* Setup PICO (js/pico.js): pico contra a tendência até o topo/fundo anterior, scalping, NÃO validado (lab18). */
+  const PICO_TXT = 'scalping, não validado: no histórico perdeu ~0,1R por operação (lab18)';
+  function picoLinha(pk, digits) {
+    if (!pk || !pk.status) return '';
+    const cls = pk.dir === 'compra' ? 'up' : 'down';
+    return pk.status === 'PICO'
+      ? '<small class="pico"><b>PICO ' + pk.dir.toUpperCase() + '</b> @ ' + fmt(pk.entry, digits) + ' · SL ' + fmt(pk.sl, digits) + ' · alvo ' + fmt(pk.tp, digits) + ' (' + pk.alvoR + 'R, até ' + pk.maxHoras + ' h)</small>'
+      : '<small class="pico-perto">⏳ perto do PICO (<b class="' + cls + '">' + pk.dir + '</b> a favor da ' + esc(pk.tendencia) + '): falta ' + (pk.falta || []).map(esc).join(' · ') + ' · varrido a cada 15 min</small>';
+  }
+  function picoHtml(pk, d) {
+    if (!pk || !pk.status) return '';
+    return '<div class="pico-box"><h3>Pico contra a tendência — <span class="' + (pk.dir === 'compra' ? 'up' : 'down') + '">' + pk.dir + '</span> ' +
+      (pk.status === 'PICO' ? '<span class="badge pico-badge">PICO</span>' : '<span class="muted">perto</span>') + '</h3>' +
+      '<p>' + esc(pk.texto[0].toUpperCase() + pk.texto.slice(1)) + '.</p>' +
+      (pk.status === 'PICO'
+        ? '<table><tr><td>Entrada</td><td>' + fmt(pk.entry, d) + '</td></tr><tr><td class="down">SL</td><td>' + fmt(pk.sl, d) + '</td></tr><tr><td class="up">Alvo (' + pk.alvoR + 'R)</td><td>' + fmt(pk.tp, d) + '</td></tr></table><p class="muted">Sair em até ' + pk.maxHoras + ' h se não bater stop nem alvo.</p>'
+        : '<p><b>Falta:</b></p><ul class="tight">' + (pk.falta || []).map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul><p class="muted">Nível: ' + fmt(pk.nivel, d) + ' · ponta do movimento: ' + fmt(pk.ponta, d) + '. Enquanto estiver perto, a nuvem varre este ativo a cada 15 min.</p>') +
+      '<p class="muted">' + PICO_TXT + '.</p></div>';
+  }
+
   function renderDetail() {
     const name = state.current, r = state.full[name], asset = (r && r.conv) || assetBy(name), un = asset.proxy ? 'pontos' : 'pips';
     if (!r) {
@@ -434,7 +459,7 @@
 
     if (b) {
       const p = b.plan, pips = (x) => fmt(Math.abs(x - p.entry) / asset.pip, 1);
-      $('c-setup').innerHTML = '<h2>' + esc(b.name) + ' — <span class="' + (b.dir === 'compra' ? 'up' : 'down') + '">' + b.dir + '</span> ' + badge(b.status) + '</h2>' +
+      $('c-setup').innerHTML = picoHtml(r.pico, d) + '<h2>' + esc(b.name) + ' — <span class="' + (b.dir === 'compra' ? 'up' : 'down') + '">' + b.dir + '</span> ' + badge(b.status) + '</h2>' +
         '<p class="muted">' + (b.triggered ? 'Gatilho confirmado na varredura (entrada a mercado).' : 'Ainda sem gatilho: não é sinal. Plano abaixo só para acompanhar (no backtest, ordem limite na área sem esperar o gatilho não deu lucro).') + '</p>' +
         (b.missing.length ? '<div class="missing">' + (b.status === 'POSSÍVEL ENTRADA'
           ? '<b class="possible">POSSÍVEL ENTRADA</b> · preço atual ' + fmt(r.price, d) + '<br><small>Gatilho com D1 e H4 a favor, mas ' + POSSIVEL_TXT + '. A decisão é sua.</small><br><b>Por que não é ENTRADA:</b>'
@@ -456,7 +481,7 @@
         newsHtml(r) +
         (r.candidates.length > 1 ? '<h3>Outros setups</h3><ul class="tight">' + r.candidates.slice(1).map((c) => '<li>' + esc(c.name) + ' — ' + c.dir + ' · score ' + c.score + ' · ' + c.status + '</li>').join('') + '</ul>' : '');
     } else {
-      $('c-setup').innerHTML = '<h2>Sem setup</h2><p class="muted">Nenhuma área de pullback ou rompimento relevante perto do preço. Use a calculadora abaixo se tiver uma entrada própria.</p>';
+      $('c-setup').innerHTML = picoHtml(r.pico, d) + '<h2>Sem setup</h2><p class="muted">Nenhuma área de pullback ou rompimento relevante perto do preço. Use a calculadora abaixo se tiver uma entrada própria.</p>';
     }
 
     $('c-trend').innerHTML = '<h2>Tendência e níveis</h2><table><tr><th>TF</th><th>Viés</th><th>Estrutura</th><th class="num">ADX</th><th class="num">RSI</th></tr>' +

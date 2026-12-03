@@ -1,6 +1,7 @@
 # Varredura automática de segunda a sexta, 04:00–17:30 de Brasília (horários em scripts/agenda.js):
 #   04:00–07:45 a cada 15 min, sem aviso (o que ainda vale é avisado às 08:00); 08:00–17:30 a cada 30 min.
-#   ~410 consultas/dia (limite grátis da Twelve Data: 800).
+#   Às :15/:45 das 08:15 às 17:45, só os ativos perto do PICO (js/pico.js), se houver.
+#   ~360 consultas/dia + vigia do PICO (limite grátis da Twelve Data: 800).
 #
 # Como garante o horário: o cron do GitHub atrasa e pula horários, então cada rodada, ao terminar, ESPERA o próximo
 # horário e dispara a seguinte (a "corrente"). O cron abaixo é só reserva: religa a corrente se ela cair.

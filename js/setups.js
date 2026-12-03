@@ -290,7 +290,9 @@
       if (!data[k] || data[k].length < 60) throw new Error('Poucas velas em ' + k + ' para ' + asset.name);
       tf[k] = MA.an.analyzeTF(data[k], cfg);
     }
-    return analyzeFromTF(asset, tf, data, settings, nowSec);
+    const r = analyzeFromTF(asset, tf, data, settings, nowSec);
+    r.pico = MA.pico ? MA.pico.detect(asset, data, nowSec) : null; // setup PICO (js/pico.js, scalping, não validado)
+    return r;
   }
 
   /* Igual a analyzeAsset, mas recebe as análises por timeframe já prontas (o backtest reaproveita H1/H4/D1). */
@@ -354,6 +356,7 @@
         name: b.name, dir: b.dir, status: b.status, score: b.score, triggered: b.triggered, distAtr: round(b.area.distAtr, 2), missing: b.missing,
         entry: round(b.plan.entry, d), sl: round(b.plan.sl, d), tp1: round(b.plan.tp1, d), tp2: round(b.plan.tp2, d), tp3: round(b.plan.tp3, d),
       } : null,
+      pico: r.pico && r.pico.status ? r.pico : null,
     };
   }
 

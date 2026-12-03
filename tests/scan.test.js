@@ -325,17 +325,17 @@ test('ETFs só gastam consulta no pregão americano', () => {
   assert.equal(marketOpen(eur, at(3)), true);
 });
 
-test('NAS100/US30 na escala do índice: proporção do último fechamento antes de hoje, guardada no dia e usada pelo site', async () => {
+test('US30 na escala do índice: proporção do último fechamento antes de hoje, guardada no dia e usada pelo site', async () => {
   const dir = tmp(), log = { td: [], ntfy: [] };
   const out = await runScan({ dir, key: 'k', topic: '', fetchFn: fakeFetch(log, NOW), now: NOW, throttle: noThrottle, log: quiet });
-  assert.equal(out.fator.NAS100.k, 41); assert.equal(out.fator.US30.k, 100);
-  assert.equal(out.fator.NAS100.fech, new Date((NOW - 86400) * 1000).toISOString().slice(0, 10));
-  const nas = out.assets.find((a) => a.name === 'NAS100'), raw = JSON.parse(fs.readFileSync(path.join(dir, 'velas', 'NAS100.json')));
-  assert.ok(Math.abs(nas.price - raw.M15[raw.M15.length - 1][4] * 41) < 0.01, 'preço do resumo = último QQQ × 41');
+  assert.equal(out.fator.US30.k, 100); assert.equal(out.fator.NAS100, undefined, 'NAS100 desligado');
+  assert.equal(out.fator.US30.fech, new Date((NOW - 86400) * 1000).toISOString().slice(0, 10));
+  const nas = out.assets.find((a) => a.name === 'US30'), raw = JSON.parse(fs.readFileSync(path.join(dir, 'velas', 'US30.json')));
+  assert.ok(Math.abs(nas.price - raw.M15[raw.M15.length - 1][4] * 100) < 0.01, 'preço do resumo = último DIA × 100');
   // velas salvas continuam do ETF; o site converte com a mesma proporção e chega ao mesmo resultado
   const un = (a) => a.map(([t, o, h, l, c]) => ({ t, o, h, l, c })), data = { M15: un(raw.M15), H1: un(raw.H1), D1: un(raw.D1) };
   data.H4 = MA.data.resample(data.H1, MA.data.TF_SEC.H4, MA.data.TF_SEC.H1, NOW);
-  const conv = MA.data.toIndex(MA.DEFAULT_ASSETS.find((a) => a.name === 'NAS100'), data, out.fator.NAS100.k);
+  const conv = MA.data.toIndex(MA.DEFAULT_ASSETS.find((a) => a.name === 'US30'), data, out.fator.US30.k);
   const r = MA.setups.summarize(conv.asset, MA.setups.analyzeAsset(conv.asset, conv.data, structuredClone(MA.DEFAULT_SETTINGS), NOW));
   assert.deepEqual({ ...r, scanT: nas.scanT }, nas);
   // mesma data: não consulta o Yahoo de novo; Yahoo fora do ar: fica com a anterior
@@ -343,9 +343,9 @@ test('NAS100/US30 na escala do índice: proporção do último fechamento antes 
   await runScan({ dir, key: 'k', topic: '', fetchFn: fakeFetch(log, NOW + 1800), now: NOW + 1800, throttle: noThrottle, log: quiet });
   assert.equal(semVix(), n);
   const { fatores } = require('../scripts/scan.js'), fora = async () => { throw new Error('fora do ar'); };
-  assert.deepEqual((await fatores(fora, MA.DEFAULT_ASSETS, out.fator, NOW + 86400, quiet)).NAS100, out.fator.NAS100);
-  assert.equal((await fatores(fora, MA.DEFAULT_ASSETS, undefined, NOW, quiet)).NAS100.k, 41.09);
-  assert.equal(MA.data.toIndex(MA.DEFAULT_ASSETS[0], data, 41).k, 1, 'ouro não muda');
+  assert.deepEqual((await fatores(fora, MA.DEFAULT_ASSETS, out.fator, NOW + 86400, quiet)).US30, out.fator.US30);
+  assert.equal((await fatores(fora, MA.DEFAULT_ASSETS, undefined, NOW, quiet)).US30.k, 100.11);
+  assert.equal(MA.data.toIndex(MA.DEFAULT_ASSETS[0], data, 100).k, 1, 'ouro não muda');
 });
 
 test('falta do gatilho RSI: diz exatamente o que precisa acontecer', () => {
@@ -393,8 +393,13 @@ test('agenda: 04:00–07:45 de Brasília a cada 15 min, 08:00–17:30 a cada 30 
 });
 
 test('agenda: a corrente varre cada horário uma vez e nunca para', () => {
-  const { deveVarrer, espera, isSlot } = require('../scripts/agenda.js');
+  const { deveVarrer, espera, isSlot, isVigia } = require('../scripts/agenda.js');
   const brt = (dia, h, m = 0) => Date.UTC(2026, 10, dia, h + 3, m) / 1000;
+  // vigia do PICO: :15/:45 das 08:15 às 17:45 de Brasília, só com ativo perto e uma vez por horário
+  assert.equal(isVigia(brt(23, 8, 15)), true); assert.equal(isVigia(brt(23, 7, 45)), false, 'antes das 08:00 já é a cada 15 min'); assert.equal(isVigia(brt(23, 9, 0)), false);
+  assert.equal(deveVarrer(brt(23, 8, 16), brt(23, 8, 1), brt(23, 8, 1), 2), true);
+  assert.equal(deveVarrer(brt(23, 8, 16), brt(23, 8, 1), brt(23, 8, 1), 0), false, 'ninguém perto');
+  assert.equal(deveVarrer(brt(23, 8, 20), brt(23, 8, 1), brt(23, 8, 17), 2), false, 'vigia já feita');
   assert.equal(deveVarrer(brt(23, 8, 1), brt(23, 7, 47)), true);
   assert.equal(deveVarrer(brt(23, 8, 10), brt(23, 8, 2)), false, 'já varrido');
   assert.equal(deveVarrer(brt(23, 3), 0), false, 'fora do horário');
@@ -410,7 +415,8 @@ test('agenda: a corrente varre cada horário uma vez e nunca para', () => {
   let esperado = 0;
   for (let s = brt(22, 12, 30); s < fim - 900; s += 900) if (isSlot(s)) { esperado++; assert.ok(varridos.has(s), 'faltou ' + new Date(s * 1000).toISOString()); }
   assert.equal(varridos.size, esperado, 'nenhuma varredura extra');
-  assert.ok(rodadas < esperado + 60, 'rodadas: ' + rodadas);
+  let vig = 0; for (let s = brt(22, 12, 30); s < fim - 900; s += 900) if (isVigia(s)) vig++;
+  assert.ok(rodadas < esperado + vig + 60, 'rodadas: ' + rodadas);
 });
 
 test('missing: todo setup que não é ENTRADA diz o que falta; ENTRADA não tem pendência', () => {
@@ -687,4 +693,26 @@ test('lab15: alvo fixo de 5R, sem ENTRADA das 11:00 às 13:59 de Brasília e res
   const dia = resultado(h, v(t(11), Array.from({ length: 100 }, () => [101, 99.5, 101.2])), t(11) + 101 * 900);
   assert.equal(dia.fim, '24h'); assert.equal(dia.r, 1.2);
   assert.equal(resultado({ ...h, sl: 100 }, v(t(11), [[101, 99, 100]]), t(12)), null, 'sem risco: sem resultado');
+});
+
+test('PICO: aviso próprio (scalping, não validado), um por pico, histórico com saída em 4 h e lista de ativos perto', async () => {
+  const dir = tmp(), log = { td: [], ntfy: [] }, real = MA.pico.detect;
+  let pk = null;
+  MA.pico.detect = (asset, data, now) => (asset.name === 'EURUSD' ? pk : null);
+  try {
+    const run = (now) => runScan({ dir, key: 'k', topic: 't', fetchFn: fakeFetch(log, now), now, throttle: noThrottle, log: quiet });
+    pk = { status: 'PERTO', dir: 'venda', tendencia: 'baixa', texto: 'x', nivel: 1.1, ponta: 1.1, falta: ['y'] };
+    const a = await run(NOW);
+    assert.deepEqual(a.perto, ['EURUSD']); assert.equal(log.ntfy.filter((n) => /^PICO/.test(n.title)).length, 0, 'PERTO não avisa');
+    pk = { status: 'PICO', dir: 'venda', tendencia: 'baixa', texto: 'tendência de baixa; subida de 3,2 ATR', entry: 1.1, sl: 1.101, tp: 1.098, nivel: 1.1005, ponta: 1.1008, pontaT: NOW - 1800, alvoR: 2, maxHoras: 4 };
+    const b = await run(NOW + 1800);
+    const av = log.ntfy.filter((n) => /^PICO/.test(n.title));
+    assert.equal(av.length, 1); assert.match(av[0].title, /^PICO VENDA EURUSD \(scalping, não validado\)/); assert.match(av[0].message, /Sair em até 4 h/);
+    const h = b.history.find((x) => x.pico); assert.ok(h); assert.equal(h.maxVelas, 16); assert.equal(h.tp3, 1.098);
+    await run(NOW + 2700);
+    assert.equal(log.ntfy.filter((n) => /^PICO/.test(n.title)).length, 1, 'mesmo pico não repete');
+    pk = { ...pk, pontaT: NOW + 1800 };
+    await run(NOW + 3600);
+    assert.equal(log.ntfy.filter((n) => /^PICO/.test(n.title)).length, 2, 'pico novo avisa');
+  } finally { MA.pico.detect = real; }
 });

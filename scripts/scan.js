@@ -14,7 +14,7 @@ const fs = require('fs');
 const path = require('path');
 
 globalThis.localStorage = { getItem: () => null, setItem: () => {} };
-for (const f of ['config', 'indicators', 'data', 'analysis', 'risk', 'news', 'macro', 'setups']) require('../js/' + f + '.js');
+for (const f of ['config', 'indicators', 'data', 'analysis', 'risk', 'news', 'macro', 'pico', 'setups']) require('../js/' + f + '.js');
 const MA = globalThis.MA;
 
 const INTERVAL = { M15: '15min', H1: '1h', D1: '1day' };
@@ -199,13 +199,14 @@ function resultado(h, m15, now) {
   const v = m15.filter((c) => c.t >= ini && c.t + TF_SEC.M15 <= now);
   if (!v.length) return { r: 0, fim: null, n: 0 };
   if (v[0].t - ini > 2 * 3600) return null; // as velas não cobrem o começo do sinal
-  for (let i = 0; i < v.length && i < VELAS_24H; i++) {
+  const max = h.maxVelas || VELAS_24H; // PICO: 16 velas (4 h)
+  for (let i = 0; i < v.length && i < max; i++) {
     const c = v[i];
     if (k > 0 ? c.l <= h.sl : c.h >= h.sl) return { r: -1, fim: 'stop', t: c.t + TF_SEC.M15 };
     if (k > 0 ? c.h >= h.tp3 : c.l <= h.tp3) return { r: +(k * (h.tp3 - h.entry) / R).toFixed(2), fim: 'alvo', t: c.t + TF_SEC.M15 };
   }
-  const u = v[Math.min(v.length, VELAS_24H) - 1], r = +(k * (u.c - h.entry) / R).toFixed(2);
-  return v.length >= VELAS_24H ? { r, fim: '24h', t: u.t + TF_SEC.M15 } : { r, fim: null, n: v.length };
+  const u = v[Math.min(v.length, max) - 1], r = +(k * (u.c - h.entry) / R).toFixed(2);
+  return v.length >= max ? { r, fim: max === VELAS_24H ? '24h' : 'tempo', t: u.t + TF_SEC.M15 } : { r, fim: null, n: v.length };
 }
 
 async function runScan({ dir, key, topic, tg, fetchFn = fetch, now = Math.floor(Date.now() / 1000), throttle = makeThrottle(), log = console.log, so = null }) {
@@ -214,19 +215,22 @@ async function runScan({ dir, key, topic, tg, fetchFn = fetch, now = Math.floor(
   const prev = readJson(path.join(dir, 'scan.json'), {});
   const settings = structuredClone(MA.DEFAULT_SETTINGS);
   const assets = scanOrder(MA.DEFAULT_ASSETS.filter((a) => a.enabled), prev.assets);
-  if (so && !assets.some((a) => a.name === so)) throw new Error('ativo desconhecido: ' + so);
+  // so: um ativo (botão Atualizar) ou lista (varredura extra dos ativos perto do PICO, às :15/:45)
+  const lista = so ? (Array.isArray(so) ? so : [so]) : null;
+  for (const n of lista || []) if (!assets.some((a) => a.name === n)) throw new Error('ativo desconhecido: ' + n);
   const out = {
     t: now, source: 'Twelve Data', assets: [], errors: {}, requests: 0,
     history: prev.history || [], alerted: Object.assign({}, prev.alerted), ultimoP: {}, pendentes: (prev.pendentes || []).filter((p) => now - p.t < PENDENTE_MAX),
-    tCompleta: so ? prev.tCompleta || prev.t || 0 : now, // última varredura de todos os ativos (a agenda olha esta)
+    tCompleta: lista ? prev.tCompleta || prev.t || 0 : now, // última varredura de todos os ativos (a agenda olha esta)
     fator: await fatores(fetchFn, assets, prev.fator, now, log),
     calendario: await calendario(fetchFn, prev.calendario, now, log),
     vix: await vixHoje(fetchFn, prev.vix, now, log),
     dxy: await dxyHoje(fetchFn, prev.dxy, now, log),
     forca: {},
+    picoVisto: Object.fromEntries(Object.entries(prev.picoVisto || {}).filter(([, t]) => now - t < 86400)), // PICO já avisado (ponta do pico)
   };
   settings.dxy = out.dxy;
-  out.modo = so ? 'ativo:' + so : 'completa';
+  out.modo = !lista ? 'completa' : Array.isArray(so) ? 'vigia:' + lista.join(',') : 'ativo:' + so;
   settings.vix = out.vix; // trava de compra arriscada com VIX em alta (js/setups.js)
   settings.news = out.calendario && out.calendario.eventos; // trava de notícia forte (js/news.js)
   const lidas = {}; // ativo -> velas salvas (sem fim de semana)
@@ -268,7 +272,7 @@ async function runScan({ dir, key, topic, tg, fetchFn = fetch, now = Math.floor(
   const active = new Set(), analyzed = new Set(), m15De = {};
 
   for (const asset of assets) {
-    if (so && asset.name !== so) { // pedido de um ativo só: os outros ficam com o resultado anterior
+    if (lista && !lista.includes(asset.name)) { // pedido de um ativo só (ou da vigia): os outros ficam com o resultado anterior
       const old = (prev.assets || []).find((a) => a.name === asset.name);
       if (old) out.assets.push(old);
       if (prev.forca && prev.forca[asset.name]) out.forca[asset.name] = prev.forca[asset.name];
@@ -351,6 +355,24 @@ async function runScan({ dir, key, topic, tg, fetchFn = fetch, now = Math.floor(
           else log('  -> nenhum canal respondeu: tenta de novo na próxima varredura');
         }
       }
+      // PICO (js/pico.js, pedido do usuário): aviso próprio, scalping, NÃO validado (lab18). Um aviso por pico.
+      const pk = s.pico;
+      if (pk && pk.status === 'PICO' && !quieto && !velho && out.picoVisto[asset.name + '|' + pk.dir] !== pk.pontaT) {
+        const kk = pk.dir === 'compra' ? 1 : -1, R = Math.abs(pk.entry - pk.sl);
+        const item = { t: now, candle: s.updated, asset: asset.name, setup: 'Pico contra a tendência', dir: pk.dir, score: '—', digits: s.digits,
+          entry: pk.entry, sl: pk.sl, tp1: +(pk.entry + kk * R).toFixed(s.digits), tp3: pk.tp, pico: true, maxVelas: pk.maxHoras * 4, nivel: pk.nivel };
+        const title = 'PICO ' + pk.dir.toUpperCase() + ' ' + asset.name + ' (scalping, não validado)';
+        const msg = [pk.dir.toUpperCase() + ' ' + asset.name + ' @ ' + fx(pk.entry) + (asset.proxy ? ' (estimado pelo ' + asset.td + ')' : ''),
+          'SL ' + fx(pk.sl) + ' | alvo (' + pk.alvoR + 'R) ' + fx(pk.tp), 'Sair em até ' + pk.maxHoras + ' h se não bater stop nem alvo.',
+          pk.texto[0].toUpperCase() + pk.texto.slice(1) + '.',
+          'Não validado: no histórico de 3,5 anos esse padrão perdeu ~0,1R por operação (scripts/lab18.js).',
+          ...(noticiaLinha(r, now) ? [noticiaLinha(r, now)] : []),
+          'Sinal das ' + horaBR(now) + ' (Brasília), vela M15 fechada às ' + horaBR(s.updated + TF_SEC.M15).slice(-5)].join('\n');
+        const sent = await notify(fetchFn, topic, title, msg, SITE + '?s=' + now + '#' + asset.name, 4);
+        const sentTg = await telegram(fetchFn, tg, title + '\n' + msg + '\n' + SITE + '#' + asset.name);
+        log('  -> PICO alerta ' + (sent ? 'enviado' : 'NÃO enviado') + (tg && tg.token ? ' | Telegram ' + (sentTg ? 'enviado' : 'NÃO enviado') : ''));
+        if (sent || sentTg || !(topic || (tg && tg.token))) { out.picoVisto[asset.name + '|' + pk.dir] = pk.pontaT; out.history.unshift(item); }
+      }
     } catch (e) {
       out.errors[asset.name] = e.message;
       log(asset.name.padEnd(7), 'ERRO', e.message);
@@ -363,6 +385,8 @@ async function runScan({ dir, key, topic, tg, fetchFn = fetch, now = Math.floor(
   for (const k of Object.keys(out.alerted)) if (analyzed.has(assetOfKey(k)) && !active.has(k)) delete out.alerted[k];
   for (const k in prev.ultimoP || {}) if (!out.ultimoP[k] && now - prev.ultimoP[k] < POSS_PAUSA) out.ultimoP[k] = prev.ultimoP[k];
   const ligados = new Set(assets.map((a) => a.name));
+  // ativos perto do PICO: a agenda varre só eles às :15/:45 (scripts/agenda.js)
+  out.perto = out.assets.filter((a) => a.pico && (a.pico.status === 'PERTO' || a.pico.status === 'PICO')).map((a) => a.name);
   // resultado de cada sinal do histórico (coluna Resultado do site); o que já fechou não muda
   for (const h of out.history) if (m15De[h.asset] && !(h.res && h.res.fim)) { const r = resultado(h, m15De[h.asset], now); if (r) h.res = r; }
   out.history = out.history.filter((h) => ligados.has(h.asset) && now - h.t < HISTORY_DIAS * 86400).slice(0, HISTORY_MAX);
@@ -381,7 +405,17 @@ module.exports = { runScan, fatores, calendario, vixRegime, telegram, horaBR, ne
 if (require.main === module) {
   const dir = process.argv[2] || 'dados';
   // terceiro argumento: nome de um ativo (botão "Atualizar" do site) ou 'auto' (workflow) = todos
-  const so = /^[A-Z0-9]{3,10}$/.test(process.argv[3] || '') ? process.argv[3] : null;
+  let so = /^[A-Z0-9]{3,10}$/.test(process.argv[3] || '') ? process.argv[3] : null;
+  // 'auto' fora dos horários da varredura completa = vigia: só os ativos perto do PICO na varredura anterior
+  if (process.argv[3] === 'auto') {
+    const ag = require('./agenda.js'), t = Math.floor(Date.now() / 1000), s = Math.floor(t / ag.SLOT) * ag.SLOT;
+    if (!ag.isSlot(s) && ag.isVigia(s)) {
+      const lig = new Set(MA.DEFAULT_ASSETS.filter((a) => a.enabled).map((a) => a.name));
+      so = (readJson(path.join(dir, 'scan.json'), {}).perto || []).filter((n) => lig.has(n));
+      if (!so.length) { console.log('vigia: nenhum ativo perto do PICO'); process.exit(0); }
+      console.log('vigia (PICO):', so.join(', '));
+    }
+  }
   runScan({ dir, key: process.env.TD_KEY, topic: (process.env.NTFY_TOPIC || '').trim(), so,
     tg: { token: (process.env.TELEGRAM_TOKEN || '').trim(), chat: (process.env.TELEGRAM_CHAT || '').trim() } })
     .then((o) => { if (o.assets.length === 0) process.exit(1); })

@@ -26,20 +26,30 @@ function isSlot(t) {
   return (h >= 7 && h < 11) || (h >= 11 && h <= 20 && t % 1800 === 0);
 }
 
+/* Vigia do PICO (js/pico.js, 03/12/2026): às :15/:45 das 11:15 às 20:45 UTC (08:15–17:45 Brasília) varre SÓ os ativos que a
+   varredura anterior marcou perto do PICO (scan.json -> perto). Custa ~1 consulta por ativo (só a M15 nova). */
+function isVigia(t) {
+  if (t % SLOT !== 0 || t % 1800 === 0) return false;
+  const d = new Date(t * 1000), dow = d.getUTCDay(), h = d.getUTCHours();
+  return dow >= 1 && dow <= 5 && h >= 11 && h <= 20;
+}
+const CUSTO_VIGIA = 3; // reserva por horário de vigia (até 3 ativos perto)
+
 /* Consultas da Twelve Data por horário (estimativa para reservar a cota): ~12 em média com 8 ativos (H1 só nas horas cheias, ETFs só no pregão). */
 const custo = () => 12;
 
-/* Varre se o horário mais recente (até 30 min atrás) é de varredura e ainda não foi varrido. */
-function deveVarrer(now, ultima) {
+/* Varre se o horário mais recente é de varredura completa e ainda não foi varrido; no horário de vigia, só se há ativo perto do PICO. */
+function deveVarrer(now, ultima, ultimaQualquer = ultima, perto = 0) {
   const s = Math.floor(now / SLOT) * SLOT;
-  return isSlot(s) && !(ultima >= s);
+  if (isSlot(s)) return !(ultima >= s);
+  return isVigia(s) && perto > 0 && !(ultimaQualquer >= s);
 }
 
 /* Segundos até a próxima rodada: o próximo horário + 90 s, ou um "salto" de 5h30 se ele estiver longe
    (madrugada e fim de semana; a rodada do salto não varre, só espera de novo). */
 function espera(now) {
   for (let s = Math.floor(now / SLOT) * SLOT; s + ATRASO - now <= SALTO_MAX; s += SLOT) {
-    if (isSlot(s) && s + ATRASO - now > 60) return s + ATRASO - now;
+    if ((isSlot(s) || isVigia(s)) && s + ATRASO - now > 60) return s + ATRASO - now;
   }
   return SALTO_MAX;
 }
@@ -48,18 +58,19 @@ function espera(now) {
 const slotsDoDia = (now) => { const d0 = Math.floor(now / 86400) * 86400, out = []; for (let s = d0; s < d0 + 86400; s += SLOT) if (isSlot(s)) out.push(s); return out; };
 const slotsRestantes = (now) => slotsDoDia(now).filter((s) => s > now).length;
 const slotsPassados = (now) => slotsDoDia(now).filter((s) => s <= now).length;
-const custoRestante = (now) => slotsDoDia(now).filter((s) => s > now).reduce((a, s) => a + custo(s), 0);
-const custoPassado = (now) => slotsDoDia(now).filter((s) => s <= now).reduce((a, s) => a + custo(s), 0);
+const vigiasDoDia = (now) => { const d0 = Math.floor(now / 86400) * 86400, out = []; for (let s = d0; s < d0 + 86400; s += SLOT) if (isVigia(s)) out.push(s); return out; };
+const custoRestante = (now) => slotsDoDia(now).filter((s) => s > now).reduce((a, s) => a + custo(s), 0) + vigiasDoDia(now).filter((s) => s > now).length * CUSTO_VIGIA;
+const custoPassado = (now) => slotsDoDia(now).filter((s) => s <= now).reduce((a, s) => a + custo(s), 0) + vigiasDoDia(now).filter((s) => s <= now).length * CUSTO_VIGIA;
 
-module.exports = { slotsRestantes, slotsPassados, custoRestante, custoPassado, isSlot, deveVarrer, espera, SLOT, ATRASO };
+module.exports = { slotsRestantes, slotsPassados, custoRestante, custoPassado, isSlot, isVigia, deveVarrer, espera, SLOT, ATRASO };
 
 if (require.main === module) {
   const now = Math.floor(Date.now() / 1000);
   const [cmd, dir] = process.argv.slice(2);
   if (cmd === 'deve-varrer') {
-    let ultima = 0;
-    try { const s = JSON.parse(fs.readFileSync(path.join(dir || 'dados', 'scan.json'), 'utf8')); ultima = s.tCompleta || s.t || 0; } catch (e) {} // pedido de um ativo só não conta
-    console.log('varrer=' + deveVarrer(now, ultima));
+    let ultima = 0, qualquer = 0, perto = 0;
+    try { const s = JSON.parse(fs.readFileSync(path.join(dir || 'dados', 'scan.json'), 'utf8')); ultima = s.tCompleta || s.t || 0; qualquer = s.t || 0; perto = (s.perto || []).length; } catch (e) {} // pedido de um ativo só não conta
+    console.log('varrer=' + deveVarrer(now, ultima, qualquer, perto));
   } else if (cmd === 'espera') {
     console.log(Math.round(espera(now)));
   } else {

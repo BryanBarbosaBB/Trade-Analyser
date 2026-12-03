@@ -1,7 +1,7 @@
 # Analisador de Mercado (web)
 
 Uma página web sem login. Uma **varredura automática** roda no GitHub (a cada 15 min na abertura de Londres, a cada 30 min depois): baixa as cotações,
-calcula a análise dos 8 ativos e salva o resultado. Quando aparece uma **ENTRADA**, chega uma notificação no
+calcula a análise dos 7 ativos e salva o resultado. Quando aparece uma **ENTRADA**, chega uma notificação no
 celular (app ntfy). O site (https://bryanbarbosabb.github.io/Trade-Analyser/) só mostra o que foi salvo, por isso
 **PC e celular veem exatamente o mesmo resultado**. Tocando num ativo, abre o gráfico com zonas, suportes e
 resistências, entrada, SL e TP. Embaixo do painel fica o **histórico de sinais de ENTRADA**.
@@ -13,7 +13,7 @@ resistências, entrada, SL e TP. Embaixo do painel fica o **histórico de sinais
 |---|---|
 | Quando roda | Segunda a sexta: a cada **15 min das 04:00 às 07:45** (abertura de Londres, toda vela M15) e a cada **30 min das 08:00 às 17:30** de Brasília. Horários em `scripts/agenda.js` (escolha do `scripts/lab13.js`). |
 | Madrugada | Antes das 08:00 nada é avisado. A ENTRADA da madrugada fica guardada e, às 08:00, é avisada só se o preço ainda não tocou o stop nem o TP1, com o preço de então (`scripts/lab14b.js`). |
-| Ativos | XAUUSD, NAS100, US30, AUDJPY, EURJPY, USDJPY, EURUSD e USDCAD. GBPJPY, CADJPY, GBPUSD e AUDUSD saíram (perderam no histórico, `scripts/lab14.js`), mas o H1 deles continua no cálculo da força das moedas. |
+| Ativos | XAUUSD, US30, AUDJPY, EURJPY, USDJPY, EURUSD e USDCAD. NAS100 saiu em 03/12/2026 (nenhuma ENTRADA nos últimos 12 meses). GBPJPY, CADJPY, GBPUSD e AUDUSD saíram (perderam no histórico, `scripts/lab14.js`), mas o H1 deles continua no cálculo da força das moedas. |
 | Como garante o horário | O cron do GitHub atrasa e pula horários. Por isso cada rodada, ao terminar, espera o próximo horário e dispara a seguinte (uma "corrente"). Um cron de hora em hora só religa a corrente se ela cair. Rodadas "Cancelled" na lista de Actions são normais: são reservas que não foram necessárias. |
 | Arquivo | `.github/workflows/varredura.yml` → `node scripts/scan.js` |
 | Onde salva | Ramo **`dados`** do repositório: `scan.json` (resumo, histórico e controle de alertas) e `velas/<ATIVO>.json`. Cada rodada substitui o commit anterior, então o ramo não cresce. |
@@ -22,6 +22,8 @@ resistências, entrada, SL e TP. Embaixo do painel fica o **histórico de sinais
 | Saída | Stop ou alvo **TP3 = 5R**; sem nenhum dos dois em 24 h, fechar no preço (igual ao backtest). |
 | Abertura de NY | Sem ENTRADA das 11:00 às 13:59 de Brasília (`scripts/lab15.js`). |
 | POSSÍVEL ENTRADA | Só no site e no histórico, **sem aviso no celular** (desde 03/12/2026). |
+| PICO (scalping) | Setup pedido pelo usuário em 03/12/2026 (`js/pico.js`): tendência definida (EMA50/200 do H1 + EMA20 do D1), movimento de ≥ 3 ATR do M15 contra ela em 2 h até um topo/fundo de pivô do H1 dos últimos 5 dias, vela de rejeição a favor da tendência. Stop além da ponta, alvo 2R, sair em até 4 h. Aviso próprio "PICO … (scalping, não validado)", das 04:00 às 17:45 de Brasília (antes das 08:00, sem aviso). **Não validado: perdeu ~0,1R por operação no histórico (lab18).** Escolha do usuário: "se não der certo voltamos". |
+| Vigia do PICO | Ativo **perto** do PICO (movimento ≥ 2 ATR chegando a ≤ 1 ATR(H1) do nível) é varrido sozinho também às :15/:45 das 08:15 às 17:45 (cerca de 1 consulta por ativo). |
 | Resultado | O histórico mostra como cada sinal terminou (alvo, stop, 24 h ou aberto) e o placar em R dos últimos 7 dias. |
 | Alertas | Um por ENTRADA. O mesmo ativo/setup/direção não repete enquanto o sinal continua ativo; se ele deixar de ser ENTRADA numa varredura e voltar depois, avisa de novo. A notificação abre o site direto no ativo. |
 | Consultas | Só busca as velas que podem ter mudado (M15 a cada rodada, H1 a cada hora, D1 uma vez por dia); QQQ/DIA só no pregão americano. Cerca de 410 por dia (teste `orçamento` em `tests/scan.test.js`), abaixo do limite grátis de 800. Cada *Run workflow* manual gasta até 36 a mais. |
@@ -47,7 +49,7 @@ Nenhuma chave fica no site. O botão publica um pedido num tópico do ntfy; a ro
 | Botão | O que faz |
 |---|---|
 | **Atualizar &lt;ATIVO&gt;** (no detalhe do ativo) | Varre só aquele ativo (cerca de 3 consultas). Os outros ficam com a análise anterior. |
-| **Varrer agora** | Varre os 8 ativos na hora, em qualquer horário. Vale para todos os aparelhos, entra no histórico e notifica ENTRADA. Só usa a cota que sobra da varredura automática (no máximo 790 consultas/dia no total; fim de semana fica livre). |
+| **Varrer agora** | Varre os 7 ativos na hora, em qualquer horário. Vale para todos os aparelhos, entra no histórico e notifica ENTRADA. Só usa a cota que sobra da varredura automática (no máximo 790 consultas/dia no total; fim de semana fica livre). |
 | **Ranking IA** / **Analisar com IA** | O Gemini comenta os números do motor (precisa do secret `GEMINI_KEY`). Não cria preço nem ENTRADA. Até 40 por dia. |
 
 Se a nuvem estiver trocando de rodada, o pedido espera na fila até ~5 min. O tópico de pedidos é público: quem ler o código pode pedir uma varredura, mas só dentro desses limites e sem acesso a nada mais.
@@ -233,6 +235,12 @@ Stop menor (100%, 50% e 33% do stop do motor), alvo de 0,5R a 2R e saída em at�
 - Todos os gatilhos com D1/H4 a favor em Londres/NY (~6,5 por dia): **as 24 combinações perderam nos dois períodos** (−0,05R a −0,39R por operação). Com stop curto o spread pesa mais e o ruído do M15 bate o stop.
 Reprovado: a vantagem do sistema está em deixar a operação correr, não em sair rápido.
 
+### Pico contra a tendência até os topos/fundos anteriores (03/12/2026, `scripts/lab18.js`)
+Pedido do usuário (trade no XAUUSD): tendência de baixa, o preço sobe forte até a região dos últimos topos e vira; venda a favor da tendência (e o espelho na alta). Detector: tendência pela EMA50/200 do H1 e EMA20 do D1, pico de ≥ 1,5/2/3 ATR(M15) contra ela em 2 h ou 4 h, ponta a ≤ 0,3 ATR(H1) de um pivô do H1 dos últimos 5 dias, vela M15 de rejeição a favor da tendência, stop além da ponta. Saídas de 1R em 2 h até 5R em 24 h.
+- 5 a 25 sinais por dia nos 12 ativos, mas **as 35 combinações perderam no treino e no teste** (−0,06R a −0,21R por operação).
+- **Sem spread, o padrão dá cara ou coroa:** 50% de acerto no alvo de 1R, cerca de 0,00R por operação; o custo é que faz perder.
+Reprovado. Também não justifica varrer a cada 15 min os ativos "perto do pico".
+
 ### Ideias da pesquisa (01/12/2026, `scripts/lab7.js`, mesmos dados MT5, saída TP3)
 Pesquisa em artigos acadêmicos, projetos abertos e ferramentas pagas. As ferramentas pagas (LuxAlgo, TrendSpider, Autochartist, sinais MQL5) não têm prova independente de vantagem. Cada ideia virou um filtro da ENTRADA, com limiares fixados antes do teste:
 
@@ -276,6 +284,6 @@ Leitura: nenhuma variante de POSSÍVEL ENTRADA (por score, por trava, por caminh
 
 ## Testes
 ```
-node --test tests/engine.test.js tests/scan.test.js   # motor + varredura automática (63 testes)
+node --test tests/engine.test.js tests/scan.test.js   # motor + varredura automática (64 testes)
 node scripts/smoke.js SUA_CHAVE XAUUSD  # análise com dados reais no terminal
 ```
