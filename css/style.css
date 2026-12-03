@@ -220,3 +220,6 @@ ul.tight li::marker { color: var(--accent); }
 .pico { color: var(--warn); display: block; } .pico-perto { color: var(--muted); display: block; }
 .pico-box { border: 1px dashed var(--warn); border-radius: 10px; padding: 8px 12px; margin-bottom: 12px; }
 .pico-badge { background: var(--warn); color: #111; }
+.b-SCALP { background: transparent; color: var(--warn); border: 1px solid var(--warn); margin-left: 4px; }
+.b-SCALP.s-OLHO { opacity: .6; border-style: dashed; }
+.b-SCALP.s-ENTRAR { background: var(--warn); color: #111; }

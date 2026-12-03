@@ -716,3 +716,48 @@ test('PICO: aviso próprio (scalping, não validado), um por pico, histórico co
     assert.equal(log.ntfy.filter((n) => /^PICO/.test(n.title)).length, 2, 'pico novo avisa');
   } finally { MA.pico.detect = real; }
 });
+
+test('SCALPING: OLHO/ZONA só no site e na vigia, ENTRAR avisa uma vez por zona e vai ao histórico', async () => {
+  const dir = tmp(), log = { td: [], ntfy: [] }, real = MA.scalp.detect;
+  let sc = null;
+  MA.scalp.detect = (asset) => (asset.name === 'EURUSD' ? sc : null);
+  try {
+    const run = (now) => runScan({ dir, key: 'k', topic: 't', fetchFn: fakeFetch(log, now), now, throttle: noThrottle, log: quiet });
+    const conta = () => log.ntfy.filter((n) => /^SCALPING/.test(n.title)).length;
+    sc = { status: 'OLHO', dir: 'venda', tendencia: 'baixa', texto: 'x', nivel: 1.102, zonaT: NOW - 86400, falta: 0.002, faltaATR: 1.5, alvoR: 2, maxHoras: 4 };
+    const a = await run(NOW);
+    assert.deepEqual(a.perto, [], 'zona longe: sem vigia'); assert.equal(conta(), 0);
+    assert.equal(a.assets.find((x) => x.name === 'EURUSD').scalp.status, 'OLHO', 'o site recebe o OLHO');
+    sc = { ...sc, faltaATR: 0.4 };
+    assert.deepEqual((await run(NOW + 900)).perto, ['EURUSD'], 'zona perto: vigia'); assert.equal(conta(), 0);
+    sc = { ...sc, status: 'ZONA', gatilho: 1.1015, ponta: 1.1021 };
+    assert.deepEqual((await run(NOW + 1800)).perto, ['EURUSD']); assert.equal(conta(), 0, 'ZONA não avisa');
+    sc = { ...sc, status: 'ENTRAR', texto: 'tendência de baixa; o preço subiu até o topo anterior', entry: 1.1012, sl: 1.1024, tp: 1.0988 };
+    const b = await run(NOW + 2700);
+    const av = log.ntfy.filter((n) => /^SCALPING/.test(n.title));
+    assert.equal(av.length, 1); assert.match(av[0].title, /^SCALPING VENDA EURUSD \(não validado\)/); assert.match(av[0].message, /Sair em até 4 h/);
+    const h = b.history.find((x) => x.scalp); assert.ok(h); assert.equal(h.maxVelas, 16); assert.equal(h.tp3, 1.0988);
+    await run(NOW + 3600);
+    assert.equal(conta(), 1, 'mesma zona não repete');
+    sc = { ...sc, zonaT: NOW };
+    await run(NOW + 4500);
+    assert.equal(conta(), 2, 'zona nova avisa');
+  } finally { MA.scalp.detect = real; }
+});
+
+test('SCALPING: detector com velas reais devolve OLHO/ZONA/ENTRAR coerentes', () => {
+  const fs = require('fs'), f = __dirname + '/../.bt-data-mt5/EURUSD.json';
+  if (!fs.existsSync(f)) return; // dados do MT5 só existem na máquina local
+  const V = JSON.parse(fs.readFileSync(f)), idx = (c, t) => { let a = -1; for (let i = 0; i < c.length && c[i].t <= t; i++) a = i; return a; };
+  const vistos = {};
+  for (let i = 60000; i < 66000; i += 3) {
+    const M = V.M15, T = M[i].t + 900, hi = idx(V.H1, T - 3600), di = idx(V.D1, T - 86400);
+    const r = MA.scalp.detect({ name: 'EURUSD', digits: 5 }, { M15: M.slice(i - 119, i + 1), H1: V.H1.slice(hi - 599, hi + 1), D1: V.D1.slice(di - 59, di + 1) }, T);
+    if (!r || !r.status) continue;
+    vistos[r.status] = (vistos[r.status] || 0) + 1;
+    const k = r.dir === 'compra' ? 1 : -1;
+    if (r.status === 'ENTRAR') { assert.ok(k * (r.entry - r.sl) > 0 && k * (r.tp - r.entry) > 0); assert.ok(Math.abs(Math.abs(r.tp - r.entry) - 2 * Math.abs(r.entry - r.sl)) < 3e-5); }
+    if (r.status === 'OLHO') assert.ok(k * (M[i].c - r.nivel) > 0, 'zona à frente: acima do preço na venda');
+  }
+  assert.ok(vistos.OLHO && vistos.ZONA && vistos.ENTRAR, JSON.stringify(vistos));
+});

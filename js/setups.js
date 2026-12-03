@@ -292,6 +292,7 @@
     }
     const r = analyzeFromTF(asset, tf, data, settings, nowSec);
     r.pico = MA.pico ? MA.pico.detect(asset, data, nowSec) : null; // setup PICO (js/pico.js, scalping, não validado)
+    r.scalp = MA.scalp ? MA.scalp.detect(asset, data, nowSec) : null; // SCALPING na zona (js/scalp.js, não validado)
     return r;
   }
 
@@ -357,6 +358,7 @@
         entry: round(b.plan.entry, d), sl: round(b.plan.sl, d), tp1: round(b.plan.tp1, d), tp2: round(b.plan.tp2, d), tp3: round(b.plan.tp3, d),
       } : null,
       pico: r.pico && r.pico.status ? r.pico : null,
+      scalp: r.scalp && r.scalp.status ? r.scalp : null,
     };
   }
 

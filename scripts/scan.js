@@ -14,7 +14,7 @@ const fs = require('fs');
 const path = require('path');
 
 globalThis.localStorage = { getItem: () => null, setItem: () => {} };
-for (const f of ['config', 'indicators', 'data', 'analysis', 'risk', 'news', 'macro', 'pico', 'setups']) require('../js/' + f + '.js');
+for (const f of ['config', 'indicators', 'data', 'analysis', 'risk', 'news', 'macro', 'pico', 'scalp', 'setups']) require('../js/' + f + '.js');
 const MA = globalThis.MA;
 
 const INTERVAL = { M15: '15min', H1: '1h', D1: '1day' };
@@ -228,6 +228,7 @@ async function runScan({ dir, key, topic, tg, fetchFn = fetch, now = Math.floor(
     dxy: await dxyHoje(fetchFn, prev.dxy, now, log),
     forca: {},
     picoVisto: Object.fromEntries(Object.entries(prev.picoVisto || {}).filter(([, t]) => now - t < 86400)), // PICO já avisado (ponta do pico)
+    scalpVisto: Object.fromEntries(Object.entries(prev.scalpVisto || {}).filter(([, t]) => now - t < 86400)), // SCALPING já avisado (ativo|zona)
   };
   settings.dxy = out.dxy;
   out.modo = !lista ? 'completa' : Array.isArray(so) ? 'vigia:' + lista.join(',') : 'ativo:' + so;
@@ -373,6 +374,24 @@ async function runScan({ dir, key, topic, tg, fetchFn = fetch, now = Math.floor(
         log('  -> PICO alerta ' + (sent ? 'enviado' : 'NÃO enviado') + (tg && tg.token ? ' | Telegram ' + (sentTg ? 'enviado' : 'NÃO enviado') : ''));
         if (sent || sentTg || !(topic || (tg && tg.token))) { out.picoVisto[asset.name + '|' + pk.dir] = pk.pontaT; out.history.unshift(item); }
       }
+      // SCALPING (js/scalp.js, pedido do usuário): chegou na zona e virou. Aviso próprio, NÃO validado (lab19/lab20). Um aviso por zona.
+      const sc = s.scalp, sk = sc && asset.name + '|' + sc.zonaT;
+      if (sc && sc.status === 'ENTRAR' && !quieto && !velho && !out.scalpVisto[sk] && !(pk && pk.status === 'PICO')) {
+        const kk = sc.dir === 'compra' ? 1 : -1, R = Math.abs(sc.entry - sc.sl);
+        const item = { t: now, candle: s.updated, asset: asset.name, setup: 'Scalping na zona', dir: sc.dir, score: '—', digits: s.digits,
+          entry: sc.entry, sl: sc.sl, tp1: +(sc.entry + kk * R).toFixed(s.digits), tp3: sc.tp, scalp: true, maxVelas: sc.maxHoras * 4, nivel: sc.nivel };
+        const title = 'SCALPING ' + sc.dir.toUpperCase() + ' ' + asset.name + ' (não validado)';
+        const msg = [sc.dir.toUpperCase() + ' ' + asset.name + ' @ ' + fx(sc.entry) + (asset.proxy ? ' (estimado pelo ' + asset.td + ')' : ''),
+          'SL ' + fx(sc.sl) + ' | alvo (' + sc.alvoR + 'R) ' + fx(sc.tp), 'Sair em até ' + sc.maxHoras + ' h se não bater stop nem alvo.',
+          sc.texto[0].toUpperCase() + sc.texto.slice(1) + '.',
+          'Não validado: no histórico esse padrão perdeu ~0,1R por operação (scripts/lab19.js e lab20.js).',
+          ...(noticiaLinha(r, now) ? [noticiaLinha(r, now)] : []),
+          'Sinal das ' + horaBR(now) + ' (Brasília), vela M15 fechada às ' + horaBR(s.updated + TF_SEC.M15).slice(-5)].join('\n');
+        const sent = await notify(fetchFn, topic, title, msg, SITE + '?s=' + now + '#' + asset.name, 4);
+        const sentTg = await telegram(fetchFn, tg, title + '\n' + msg + '\n' + SITE + '#' + asset.name);
+        log('  -> SCALPING alerta ' + (sent ? 'enviado' : 'NÃO enviado') + (tg && tg.token ? ' | Telegram ' + (sentTg ? 'enviado' : 'NÃO enviado') : ''));
+        if (sent || sentTg || !(topic || (tg && tg.token))) { out.scalpVisto[sk] = now; out.history.unshift(item); }
+      }
     } catch (e) {
       out.errors[asset.name] = e.message;
       log(asset.name.padEnd(7), 'ERRO', e.message);
@@ -385,8 +404,12 @@ async function runScan({ dir, key, topic, tg, fetchFn = fetch, now = Math.floor(
   for (const k of Object.keys(out.alerted)) if (analyzed.has(assetOfKey(k)) && !active.has(k)) delete out.alerted[k];
   for (const k in prev.ultimoP || {}) if (!out.ultimoP[k] && now - prev.ultimoP[k] < POSS_PAUSA) out.ultimoP[k] = prev.ultimoP[k];
   const ligados = new Set(assets.map((a) => a.name));
-  // ativos perto do PICO: a agenda varre só eles às :15/:45 (scripts/agenda.js)
-  out.perto = out.assets.filter((a) => a.pico && (a.pico.status === 'PERTO' || a.pico.status === 'PICO')).map((a) => a.name);
+  // ativos perto do PICO ou do SCALPING (na zona ou a até 0,5 ATR do H1 dela): a agenda varre só eles às :15/:45
+  // (scripts/agenda.js). No máximo 3, para caber na reserva de consultas; o PICO vem primeiro, depois quem está na zona.
+  const prio = (a) => (a.pico && (a.pico.status === 'PERTO' || a.pico.status === 'PICO') ? 0
+    : a.scalp && (a.scalp.status === 'ZONA' || a.scalp.status === 'ENTRAR') ? 1
+    : a.scalp && a.scalp.status === 'OLHO' && a.scalp.faltaATR <= MA.scalp.P.vigiaATR ? 2 + a.scalp.faltaATR : null);
+  out.perto = out.assets.filter((a) => prio(a) != null).sort((a, b) => prio(a) - prio(b)).slice(0, 3).map((a) => a.name);
   // resultado de cada sinal do histórico (coluna Resultado do site); o que já fechou não muda
   for (const h of out.history) if (m15De[h.asset] && !(h.res && h.res.fim)) { const r = resultado(h, m15De[h.asset], now); if (r) h.res = r; }
   out.history = out.history.filter((h) => ligados.has(h.asset) && now - h.t < HISTORY_DIAS * 86400).slice(0, HISTORY_MAX);
@@ -412,8 +435,8 @@ if (require.main === module) {
     if (!ag.isSlot(s) && ag.isVigia(s)) {
       const lig = new Set(MA.DEFAULT_ASSETS.filter((a) => a.enabled).map((a) => a.name));
       so = (readJson(path.join(dir, 'scan.json'), {}).perto || []).filter((n) => lig.has(n));
-      if (!so.length) { console.log('vigia: nenhum ativo perto do PICO'); process.exit(0); }
-      console.log('vigia (PICO):', so.join(', '));
+      if (!so.length) { console.log('vigia: nenhum ativo perto do PICO/SCALPING'); process.exit(0); }
+      console.log('vigia (PICO/SCALPING):', so.join(', '));
     }
   }
   runScan({ dir, key: process.env.TD_KEY, topic: (process.env.NTFY_TOPIC || '').trim(), so,

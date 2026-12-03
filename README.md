@@ -23,7 +23,8 @@ resistências, entrada, SL e TP. Embaixo do painel fica o **histórico de sinais
 | Abertura de NY | Sem ENTRADA das 11:00 às 13:59 de Brasília (`scripts/lab15.js`). |
 | POSSÍVEL ENTRADA | Só no site e no histórico, **sem aviso no celular** (desde 03/12/2026). |
 | PICO (scalping) | Setup pedido pelo usuário em 03/12/2026 (`js/pico.js`): tendência definida (EMA50/200 do H1 + EMA20 do D1), movimento de ≥ 3 ATR do M15 contra ela em 2 h até um topo/fundo de pivô do H1 dos últimos 5 dias, vela de rejeição a favor da tendência. Stop além da ponta, alvo 2R, sair em até 4 h. Aviso próprio "PICO … (scalping, não validado)", das 04:00 às 17:45 de Brasília (antes das 08:00, sem aviso). **Não validado: perdeu ~0,1R por operação no histórico (lab18).** Escolha do usuário: "se não der certo voltamos". |
-| Vigia do PICO | Ativo **perto** do PICO (movimento ≥ 2 ATR chegando a ≤ 1 ATR(H1) do nível) é varrido sozinho também às :15/:45 das 08:15 às 17:45 (cerca de 1 consulta por ativo). |
+| SCALPING | Pedido do usuário em 03/12/2026 (`js/scalp.js`), ao lado da ENTRADA e do PICO, que continuam iguais. Mesma tendência do PICO, sem exigir o movimento forte: **👀 de olho** = topo (na baixa) / fundo (na alta) de pivô do H1 dos últimos 5 dias, ainda virgem, a até 2 ATR(H1) à frente do preço ("se subir até X, espere a reversão e venda"); **⏳ na zona** = chegou a ≤ 0,3 ATR(H1) dele nas últimas 2 h, esperando a primeira vela M15 a favor da tendência fechar além da anterior (o site mostra o preço do gatilho); **ENTRAR** = essa vela fechou: aviso "SCALPING … (não validado)" no celular, stop além da ponta, alvo 2R, sair em até 4 h. Um aviso por zona. **Não validado: perdeu ~0,1R por operação (lab19 e lab20).** |
+| Vigia do PICO / SCALPING | Ativo **perto** do PICO (movimento ≥ 2 ATR chegando a ≤ 1 ATR(H1) do nível) ou do SCALPING (na zona ou a até 0,5 ATR(H1) dela) é varrido sozinho também às :15/:45 das 08:15 às 17:45 (cerca de 1 consulta por ativo; no máximo 3 ativos, o PICO primeiro). |
 | Resultado | O histórico mostra como cada sinal terminou (alvo, stop, 24 h ou aberto) e o placar em R dos últimos 7 dias. |
 | Alertas | Um por ENTRADA. O mesmo ativo/setup/direção não repete enquanto o sinal continua ativo; se ele deixar de ser ENTRADA numa varredura e voltar depois, avisa de novo. A notificação abre o site direto no ativo. |
 | Consultas | Só busca as velas que podem ter mudado (M15 a cada rodada, H1 a cada hora, D1 uma vez por dia); QQQ/DIA só no pregão americano. Cerca de 410 por dia (teste `orçamento` em `tests/scan.test.js`), abaixo do limite grátis de 800. Cada *Run workflow* manual gasta até 36 a mais. |
@@ -241,6 +242,13 @@ Pedido do usuário (trade no XAUUSD): tendência de baixa, o preço sobe forte a
 - **Sem spread, o padrão dá cara ou coroa:** 50% de acerto no alvo de 1R, cerca de 0,00R por operação; o custo é que faz perder.
 Reprovado. Também não justifica varrer a cada 15 min os ativos "perto do pico".
 
+### SCALPING: subir até o topo anterior, leve reversão e venda (03/12/2026, `scripts/lab19.js` e `scripts/lab20.js`)
+Pedido do usuário: em tendência de venda, ficar de olho no topo anterior; se o preço subir até ele, esperar a primeira leve reversão e vender (e o espelho na alta), sem exigir o pico forte do lab18. Pediu também para olhar o M1 e o M5.
+- **lab19 (M5 do MT5, 7 ativos, ago/2025–nov/2026, treino 60% / teste 40%):** 5 a 8 entradas por dia, mas todas as 30 combinações perderam no treino e no teste. Gatilho na vela M5: −0,08R a −0,21R por operação. Gatilho na vela M15: −0,05R a −0,14R. **Sem spread, dá cara ou coroa** (48% de acerto no alvo 1R, −0,03R a +0,03R). O M5 é pior que o M15 porque o stop fica curto e o spread pesa mais.
+- **M1:** não há histórico de M1 aqui (o MT5 não está instalado neste PC). Com stop ainda menor, o custo pesaria mais que no M5.
+- **lab20 (o código do site, `js/scalp.js`, vela a vela nos 3,5 anos dos 11 ativos):** cerca de 3 entradas por dia; treino −0,04R e teste −0,11R por operação; 6 de 8 semestres negativos; só US30 e USDJPY positivos.
+No ar por escolha do usuário, marcado como não validado, com placar próprio no histórico. O gatilho fica no M15 (o M5 perdeu mais e custaria uma consulta a mais por ativo a cada varredura).
+
 ### Ideias da pesquisa (01/12/2026, `scripts/lab7.js`, mesmos dados MT5, saída TP3)
 Pesquisa em artigos acadêmicos, projetos abertos e ferramentas pagas. As ferramentas pagas (LuxAlgo, TrendSpider, Autochartist, sinais MQL5) não têm prova independente de vantagem. Cada ideia virou um filtro da ENTRADA, com limiares fixados antes do teste:
 
@@ -284,6 +292,6 @@ Leitura: nenhuma variante de POSSÍVEL ENTRADA (por score, por trava, por caminh
 
 ## Testes
 ```
-node --test tests/engine.test.js tests/scan.test.js   # motor + varredura automática (64 testes)
+node --test tests/engine.test.js tests/scan.test.js   # motor + varredura automática (66 testes)
 node scripts/smoke.js SUA_CHAVE XAUUSD  # análise com dados reais no terminal
 ```
