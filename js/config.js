@@ -33,7 +33,8 @@
     geminiModel: 'gemini-flash-latest',
     accountSize: 10000,
     riskPct: 1,
-    risk: { slBufferAtr: 0.2, slMinAtr: 0.8, slMaxAtr: 2.5, tp2MinRR: 1.5, tp3RR: 3 },
+    // TP3 = alvo fixo de 5R (lab15: treino +0,474R -> +0,513R, teste +0,623R -> +0,901R por operação)
+    risk: { slBufferAtr: 0.2, slMinAtr: 0.8, slMaxAtr: 2.5, tp2MinRR: 1.5, tp3RR: 5, tp3Fixo: true },
     score: { entryMin: 75, watchMin: 55 },
     indicators: { emaFast: 50, emaSlow: 200, rsi: 14, atr: 14, adx: 14, macd: [12, 26, 9] },
     candles: { M15: 500, H1: 1200, D1: 400 }, // H4 é montado a partir do H1 (1200 H1 ≈ 300 H4)

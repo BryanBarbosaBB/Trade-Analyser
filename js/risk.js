@@ -22,7 +22,7 @@
     const tp2 = tp2Level != null ? tp2Level : entry + s * r.tp2MinRR * R;
     if (tp2Level == null) notes.push('Sem nível contrário com R:R ≥ ' + r.tp2MinRR + ': TP2 em ' + r.tp2MinRR + 'R.');
     const htfTp3 = htf.find((p) => rrOf(p) >= 2.5 && rrOf(p) <= 4.5 && rrOf(p) > rrOf(tp2));
-    let tp3 = htfTp3 != null ? htfTp3 : entry + s * r.tp3RR * R;
+    let tp3 = htfTp3 != null && !r.tp3Fixo ? htfTp3 : entry + s * r.tp3RR * R; // tp3Fixo: sempre tp3RR (config.js)
     if (rrOf(tp3) <= rrOf(tp2)) tp3 = entry + s * Math.max(r.tp3RR, rrOf(tp2) + 1) * R;
 
     // R:R disponível até o próximo nível contrário (usado no score). Sem nível à frente = espaço livre (4R).

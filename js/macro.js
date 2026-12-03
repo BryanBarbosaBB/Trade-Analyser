@@ -66,6 +66,14 @@
     return null;
   }
 
+  /* lab15: sinais com a vela fechando das 14:00 às 16:59 UTC (11:00–13:59 de Brasília, abertura de Nova York) perderam
+     nos dois períodos (27% de acerto, −0,031R treino / −0,369R teste). Sem eles: treino +0,474R -> +0,602R, teste +0,623R -> +0,923R. */
+  function meioDiaBlock(nowSec) {
+    if (!nowSec) return null;
+    const h = new Date(nowSec * 1000).getUTCHours();
+    return h >= 14 && h < 17 ? 'abertura de Nova York (' + horaBR(14) + '–' + horaBR(17) + ' Brasília): sinais nesse horário perderam no histórico (27% de acerto)' : null;
+  }
+
   /* lab12 (aprovados pela regra definida antes de rodar; juntos: treino +0,092R → +0,190R, teste +0,296R → +0,384R, 7/7 semestres).
      Mesmo cálculo do scripts/lab12.js: ATR = média simples do true range; EMA semeada 60 velas antes. */
   const atrSMA = (c, i, n) => { if (i < n) return null; let s = 0; for (let j = i - n + 1; j <= i; j++) s += Math.max(c[j].h - c[j].l, Math.abs(c[j].h - c[j - 1].c), Math.abs(c[j].l - c[j - 1].c)); return s / n; };
@@ -84,5 +92,5 @@
     return a && R < a ? 'stop curto demais (' + (R / a).toFixed(2).replace('.', ',') + ' do ATR do M15): o ruído normal costuma pegar' : null;
   }
 
-  MA.macro = { FXP, strength, exposure, forcaBlock, dxyBlock, horarioBlock, extBlock, stopBlock };
+  MA.macro = { FXP, strength, exposure, forcaBlock, dxyBlock, horarioBlock, meioDiaBlock, extBlock, stopBlock };
 })(globalThis.MA = globalThis.MA || {});

@@ -254,7 +254,9 @@
     // lab12: preço esticado no D1 e stop dentro do ruído do M15 (também sem POSSÍVEL: são operações ruins de saída)
     const qualTxt = MA.macro && ctx.data ? [MA.macro.extBlock(ctx.data.D1, setup.dir), setup.triggered ? MA.macro.stopBlock(ctx.data.M15, plan.R) : null].filter(Boolean) : [];
     blocks.push(...qualTxt);
-    const hardBlock = newsBlock || fixTxt || vixTxt || fluxoTxt.length || qualTxt.length; // travas que também impedem POSSÍVEL ENTRADA
+    const meioTxt = MA.macro && MA.macro.meioDiaBlock ? MA.macro.meioDiaBlock(ctx.now) : null; // lab15
+    if (meioTxt) blocks.push(meioTxt);
+    const hardBlock = newsBlock || fixTxt || vixTxt || fluxoTxt.length || qualTxt.length || meioTxt; // travas que também impedem POSSÍVEL ENTRADA
     // trava leve (lab8): horário de cada moeda; o gatilho pode virar POSSÍVEL ENTRADA
     const horaTxt = MA.macro && MA.macro.horarioBlock(asset, setup.dir, ctx.now);
     if (horaTxt) blocks.push(horaTxt);

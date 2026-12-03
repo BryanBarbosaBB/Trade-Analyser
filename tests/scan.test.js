@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { runScan, needsFetch, aindaVale } = require('../scripts/scan.js');
+const { runScan, needsFetch, aindaVale, resultado } = require('../scripts/scan.js');
 const MA = globalThis.MA;
 
 const STEP = { '15min': 900, '1h': 3600, '1day': 86400 };
@@ -143,7 +143,7 @@ test('varredura: erro de um ativo usa as velas anteriores e não derruba os outr
   assert.equal(out.assets.length, MA.DEFAULT_ASSETS.filter((a) => a.enabled).length);
 });
 
-test('POSSÍVEL ENTRADA: aviso próprio (prioridade 4, motivo e "não validada"), Telegram, e depois a ENTRADA avisa à parte', async () => {
+test('POSSÍVEL ENTRADA: só no site (sem ntfy nem Telegram), no histórico com motivo; depois a ENTRADA avisa', async () => {
   const dir = tmp(), log = { td: [], ntfy: [] };
   const real = MA.setups.analyzeAsset;
   let st = 'POSSÍVEL ENTRADA';
@@ -156,25 +156,17 @@ test('POSSÍVEL ENTRADA: aviso próprio (prioridade 4, motivo e "não validada")
     const tg = { token: 'TOK', chat: '123' };
     const run = (now) => runScan({ dir, key: 'k', topic: 't', tg, fetchFn: fakeFetch(log, now), now, throttle: noThrottle, log: quiet });
     const a = await run(NOW);
-    assert.equal(log.ntfy.length, 1);
-    assert.match(log.ntfy[0].title, /^POSSÍVEL ENTRADA .* EURUSD/);
-    assert.equal(log.ntfy[0].priority, 4);
-    assert.match(log.ntfy[0].message, /Não é ENTRADA: .+\nNão validada/);
-    assert.match(log.ntfy[0].message, /Sinal das 18\/11, 11:00 \(Brasília\)/);
-    assert.equal(log.tg.length, 1); assert.equal(log.tg[0].chat_id, '123'); assert.ok(log.tg[0].url.includes('/botTOK/sendMessage'));
-    assert.match(log.tg[0].text, /^POSSÍVEL ENTRADA/);
+    assert.equal(log.ntfy.length, 0, 'POSSÍVEL não vai para o celular');
+    assert.equal((log.tg || []).length, 0, 'nem para o Telegram');
     assert.equal(a.history[0].possivel, true); assert.ok(a.history[0].motivo.length);
-    assert.ok(Object.keys(a.alerted).some((k) => k.startsWith('P|EURUSD|')));
     await run(NOW + 1800);
-    assert.equal(log.ntfy.length, 1, 'POSSÍVEL ainda ativa não repete');
-    st = 'OBSERVAR'; await run(NOW + 2400); st = 'POSSÍVEL ENTRADA'; await run(NOW + 3000);
-    assert.equal(log.ntfy.length, 1, 'sumiu e voltou em menos de 2 h: não repete');
-    st = 'OBSERVAR'; await run(NOW + 7200); st = 'POSSÍVEL ENTRADA'; await run(NOW + 7800);
-    assert.equal(log.ntfy.length, 2, 'voltou depois de 2 h: avisa de novo');
+    assert.equal(a.history.filter((h) => h.possivel).length, 1);
+    const c = JSON.parse(fs.readFileSync(path.join(dir, 'scan.json'), 'utf8'));
+    assert.equal(c.history.filter((h) => h.possivel).length, 1, 'POSSÍVEL ainda ativa não repete no histórico');
     st = 'ENTRADA';
-    const b = await run(NOW + 8400);
-    assert.equal(log.ntfy.length, 3); assert.match(log.ntfy[2].title, /^ENTRADA /); assert.equal(log.ntfy[2].priority, 5);
-    assert.ok(!Object.keys(b.alerted).some((k) => k.startsWith('P|EURUSD|')), 'POSSÍVEL rearmada quando virou ENTRADA');
+    const b = await run(NOW + 2400);
+    assert.equal(log.ntfy.length, 1); assert.match(log.ntfy[0].title, /^ENTRADA /); assert.equal(log.ntfy[0].priority, 5);
+    assert.ok(log.ntfy[0].message.includes('alvo (TP3, 5R)')); assert.match(log.ntfy[0].message, /24 h, fechar/);
     assert.equal(b.history[0].possivel, undefined);
   } finally { MA.setups.analyzeAsset = real; }
 });
@@ -675,4 +667,24 @@ test('histórico: só os últimos 7 dias e só dos ativos ligados', async () => 
   fs.writeFileSync(path.join(dir, 'scan.json'), JSON.stringify({ t: NOW - 3600, history: [{ t: NOW - 3600, asset: 'EURUSD' }, { t: NOW - 3600, asset: 'GBPUSD' }, { t: NOW - 8 * 86400, asset: 'EURUSD' }] }));
   const o = await runScan({ dir, key: 'k', topic: '', fetchFn: fakeFetch(log, NOW), now: NOW, throttle: noThrottle, log: quiet });
   assert.deepEqual(o.history.map((h) => h.asset + (NOW - h.t)), ['EURUSD3600']);
+});
+
+test('lab15: alvo fixo de 5R, sem ENTRADA das 11:00 às 13:59 de Brasília e resultado de cada sinal do histórico', () => {
+  const p = MA.risk.sltp({ dir: 'compra', entry: 100, invalidation: 99, atr: 1, htfLevelsAhead: [103.5], risk: MA.DEFAULT_SETTINGS.risk });
+  assert.ok(Math.abs(p.tp3 - (100 + 5 * p.R)) < 1e-9, 'TP3 = 5R mesmo com nível do H4/D1 no caminho');
+  const t = (h, m = 0) => Date.UTC(2026, 11, 3, h, m) / 1000;
+  assert.equal(MA.macro.meioDiaBlock(t(13, 59)), null);
+  assert.match(MA.macro.meioDiaBlock(t(14, 1)), /11h–14h Brasília/);
+  assert.ok(MA.macro.meioDiaBlock(t(16, 59)));
+  assert.equal(MA.macro.meioDiaBlock(t(17, 0)), null);
+  const v = (t0, arr) => arr.map(([h, l, c], i) => ({ t: t0 + i * 900, o: c, h, l, c }));
+  const h = { t: t(11, 1), candle: t(10, 45), dir: 'compra', entry: 100, sl: 99, tp3: 105 };
+  assert.deepEqual(resultado(h, v(t(11), [[101, 99.5, 100.5], [105.2, 100, 105]]), t(12)).fim, 'alvo');
+  assert.equal(resultado(h, v(t(11), [[101, 99.5, 100.5], [105.2, 100, 105]]), t(12)).r, 5);
+  assert.deepEqual(resultado(h, v(t(11), [[104, 98.9, 99]]), t(12)), { r: -1, fim: 'stop', t: t(11, 15) });
+  const aberto = resultado(h, v(t(11), [[101, 99.5, 100.5]]), t(12));
+  assert.equal(aberto.fim, null); assert.equal(aberto.r, 0.5);
+  const dia = resultado(h, v(t(11), Array.from({ length: 100 }, () => [101, 99.5, 101.2])), t(11) + 101 * 900);
+  assert.equal(dia.fim, '24h'); assert.equal(dia.r, 1.2);
+  assert.equal(resultado({ ...h, sl: 100 }, v(t(11), [[101, 99, 100]]), t(12)), null, 'sem risco: sem resultado');
 });

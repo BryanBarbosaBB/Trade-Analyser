@@ -19,6 +19,10 @@ resistências, entrada, SL e TP. Embaixo do painel fica o **histórico de sinais
 | Onde salva | Ramo **`dados`** do repositório: `scan.json` (resumo, histórico e controle de alertas) e `velas/<ATIVO>.json`. Cada rodada substitui o commit anterior, então o ramo não cresce. |
 | O site | Lê o commit mais novo do ramo `dados` e, ao abrir um ativo, refaz a análise com as velas salvas (mesmo resultado da varredura). Atualiza sozinho a cada 5 min. |
 | Histórico | Só os sinais dos últimos 7 dias. |
+| Saída | Stop ou alvo **TP3 = 5R**; sem nenhum dos dois em 24 h, fechar no preço (igual ao backtest). |
+| Abertura de NY | Sem ENTRADA das 11:00 às 13:59 de Brasília (`scripts/lab15.js`). |
+| POSSÍVEL ENTRADA | Só no site e no histórico, **sem aviso no celular** (desde 03/12/2026). |
+| Resultado | O histórico mostra como cada sinal terminou (alvo, stop, 24 h ou aberto) e o placar em R dos últimos 7 dias. |
 | Alertas | Um por ENTRADA. O mesmo ativo/setup/direção não repete enquanto o sinal continua ativo; se ele deixar de ser ENTRADA numa varredura e voltar depois, avisa de novo. A notificação abre o site direto no ativo. |
 | Consultas | Só busca as velas que podem ter mudado (M15 a cada rodada, H1 a cada hora, D1 uma vez por dia); QQQ/DIA só no pregão americano. Cerca de 410 por dia (teste `orçamento` em `tests/scan.test.js`), abaixo do limite grátis de 800. Cada *Run workflow* manual gasta até 36 a mais. |
 
@@ -58,7 +62,7 @@ Se a nuvem estiver trocando de rodada, o pedido espera na fila até ~5 min. O t�
 | `js/indicators.js` | EMA 50/200, RSI(14), MACD, ATR(14) e ADX, com suavização de Wilder, como no TradingView e no MT5 |
 | `js/analysis.js` | Topos e fundos, tendência por timeframe, S/R agrupados, zonas de oferta e demanda, máx./mín. do dia e da semana anteriores, sessões, divergência de RSI |
 | `js/setups.js` | Setups **Pullback na tendência** e **Rompimento com reteste**, score de 0 a 100 e status ENTRADA / OBSERVAR / SEM SETUP |
-| `js/risk.js` | SL além da invalidação mais 0,2 ATR, limitado entre 0,8 e 2,5 ATR. TP1 = 1R, TP2 = próximo nível com R:R ≥ 1,5, TP3 = 3R ou nível do H4/D1. Também calcula o lote. |
+| `js/risk.js` | SL além da invalidação mais 0,2 ATR, limitado entre 0,8 e 2,5 ATR. TP1 = 1R, TP2 = próximo nível com R:R ≥ 1,5, TP3 = 5R fixo (`tp3Fixo` em config.js; lab15). Também calcula o lote. |
 
 **Composição do score:** alinhamento D1/H4 vale 30, qualidade da zona 20, momento (RSI/MACD) 15, R:R até o nível contrário 15, volatilidade 10 e sessão 10.
 
@@ -191,6 +195,44 @@ Saíram os pares com resultado total negativo em 3,5 anos: de +68,9R para +86,3R
 - Baixar o score mínimo para 70 ou 65 com os filtros piorou o teste (+0,212R e +0,120R; lab8c). Fica em 75.
 - Nenhuma faixa de horário perdeu em treino e teste ao mesmo tempo o bastante para ser cortada.
 
+### Quinta rodada (03/12/2026, `scripts/lab15.js`)
+
+ENTRADA de produção nos 8 ativos, com a agenda real (toda vela das 04:00 às 08:00 e só :00/:30 depois), uma posição por ativo. Regra igual ao lab12, fixada antes: filtro aprovado se melhora treino **e** teste, mantém ≥ 50% dos sinais e melhora em ≥ 4 semestres; saída aprovada se melhora treino e teste.
+
+| Regra | Sinais | Acerto | Treino | Teste | Total |
+|---|---|---|---|---|---|
+| Produção (antes) | 177 | 41% | +0,474R | +0,623R | +93,0R |
+| Alvo fixo 2R / 3R / 4R | — | 44% / 41% / 36% | +0,176 / +0,393 / +0,421 | +0,333 / +0,587 / +0,660 | reprovados |
+| **Alvo fixo 5R** | 175 | 36% | **+0,513R** | **+0,901R** | +113,1R (7 de 8 semestres) |
+| Alvo 6R / 8R | — | 34% | +0,442 / +0,584 | +0,830 / +0,639 | — |
+| **Sem gatilho das 11:00–13:59 de Brasília** | 136 | 45% | **+0,602R** | **+0,923R** | +97,0R |
+| **Os dois (em produção)** | 135 | 39% | **+0,685R** | **+1,177R** | +115,6R |
+| Só Rompimento, score ≥ 85, caminho livre ≥ 1,5R/2R, sem segunda, sem sexta | — | — | — | — | reprovados |
+
+- Das 11:00 às 13:59 de Brasília (abertura de Nova York) os sinais acertaram só 27%: −0,031R no treino e −0,369R no teste.
+- Com o alvo de 5R, 35 de 200 sinais chegam ao alvo, 115 param no stop e 50 fecham em 24 h no preço. O ganho vem de deixar a operação correr até 24 h.
+- Semana real (25/11–02/12): as ENTRADAs avisadas somaram cerca de +4R (EURUSD +3,2R, USDJPY +3,9R, três stops); as POSSÍVEIS, 12 stops e 4 ganhos. Por isso a POSSÍVEL saiu do celular.
+
+### Busca automática por mais entradas (03/12/2026, `scripts/lab16.js`)
+
+Pedido: pelo menos 2 ENTRADAs por dia. Busca automática (reinícios + mutação, cada candidata comparada com a melhor até ali) sobre os 60 mil gatilhos do MT5, 12 ativos, combinando ativos, setup, status, score, alinhamento, caminho livre, horas, força das moedas, DXY, horário J, fixing+VIX, preço esticado, stop/ATR, eficiência da tendência, volatilidade, dia da semana, alvo de 0,75R a 5R e tempo máximo de 2 h a 24 h. Cerca de 480 mil regras avaliadas em 12 buscas.
+Treino até 2024, validação em 2025 e **reserva 2026 (jan–nov) nunca usada na busca**.
+
+| Busca | Melhores encontradas (treino / validação) | Reserva 2026 |
+|---|---|---|
+| ≥ 2/dia, livre | ~3/dia, +0,70R por dia nos dois | **todas perderam** (−0,26 a −0,67R/dia): todas eram "só compra" em ouro/índices, a alta de 2023–25 |
+| ≥ 2/dia, sem escolher direção, todo semestre positivo | ~2,5/dia, +0,29 a +0,42R/dia | −0,29 a 0,00R/dia |
+| ≥ 1/dia e ≥ 0,3–0,5/dia, mesmas exigências | ~1,2–1,7/dia, +0,25 a +0,47R/dia | todas negativas (−0,06 a −0,42R/dia) |
+| Regra de produção (lab15), ~0,15/dia | +0,105 / +0,086R/dia | **+0,214R/dia** (+1,9R por operação, 25 operações) |
+
+Leitura: regras com muitas entradas acharam o mercado de 2023–25, não uma vantagem que se repete. Só a regra estrita ganhou em 2026 (amostra pequena, e 2026 já tinha sido olhado nos labs 12–15). Mais entradas por dia sem afrouxar a regra só vêm de **mais ativos** com a mesma regra.
+
+### Scalping (03/12/2026, `scripts/lab17.js`)
+Stop menor (100%, 50% e 33% do stop do motor), alvo de 0,5R a 2R e saída em até 1–2 h, com spread. Treino até 06/2025, teste depois.
+- ENTRADA de produção: no máximo +0,08R treino / +0,05R teste por operação (contra +0,5R / +0,9R com o alvo de 5R em 24 h). Com stop de 33% do normal: −0,11R a −0,33R no teste.
+- Todos os gatilhos com D1/H4 a favor em Londres/NY (~6,5 por dia): **as 24 combinações perderam nos dois períodos** (−0,05R a −0,39R por operação). Com stop curto o spread pesa mais e o ruído do M15 bate o stop.
+Reprovado: a vantagem do sistema está em deixar a operação correr, não em sair rápido.
+
 ### Ideias da pesquisa (01/12/2026, `scripts/lab7.js`, mesmos dados MT5, saída TP3)
 Pesquisa em artigos acadêmicos, projetos abertos e ferramentas pagas. As ferramentas pagas (LuxAlgo, TrendSpider, Autochartist, sinais MQL5) não têm prova independente de vantagem. Cada ideia virou um filtro da ENTRADA, com limiares fixados antes do teste:
 
@@ -234,6 +276,6 @@ Leitura: nenhuma variante de POSSÍVEL ENTRADA (por score, por trava, por caminh
 
 ## Testes
 ```
-node --test tests/engine.test.js tests/scan.test.js   # motor + varredura automática (62 testes)
+node --test tests/engine.test.js tests/scan.test.js   # motor + varredura automática (63 testes)
 node scripts/smoke.js SUA_CHAVE XAUUSD  # análise com dados reais no terminal
 ```

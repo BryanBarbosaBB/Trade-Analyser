@@ -208,3 +208,10 @@ ul.tight li::marker { color: var(--accent); }
   .chk { margin-left: 4px; }
   .detail-head h1 { font-size: 20px; }
 }
+
+/* placar do histórico */
+.placar { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin: 8px 0 6px; }
+.placar-item { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.placar-item .big { font-size: 1.6rem; font-weight: 700; font-family: var(--mono); }
+.placar-item.muted { opacity: .75; }
+.res { font-weight: 600; white-space: nowrap; }

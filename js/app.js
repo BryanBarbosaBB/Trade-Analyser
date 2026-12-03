@@ -333,14 +333,35 @@
     return '<span class="' + (v >= 0 ? 'up' : 'down') + '" title="preço da última varredura: ' + fmt(a.price, x.digits) + '">' + (v >= 0 ? '+' : '') + v.toFixed(1) + 'R</span>';
   }
 
+  /* Resultado do sinal (calculado na varredura com as velas M15, como no backtest): alvo, stop, 24 h ou aberto. */
+  const rTxt = (v) => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(1).replace('.', ',') + 'R';
+  function resTxt(x) {
+    const r = x.res;
+    if (!r) return agoraR(x);
+    if (r.fim === 'alvo') return '<span class="up res" title="bateu o alvo (TP3)">✓ alvo ' + rTxt(r.r) + '</span>';
+    if (r.fim === 'stop') return '<span class="down res" title="bateu o stop">✗ stop −1R</span>';
+    if (r.fim === '24h') return '<span class="' + (r.r >= 0 ? 'up' : 'down') + ' res" title="sem stop nem alvo em 24 h: fechado no preço">24 h ' + rTxt(r.r) + '</span>';
+    return '<span class="' + (r.r >= 0 ? 'up' : 'down') + '" title="ainda aberto: onde o preço está agora">aberto ' + rTxt(r.r) + '</span>';
+  }
+  /* Placar dos últimos 7 dias: ENTRADAs avisadas (a da madrugada conta só quando avisada às 08:00) e, à parte, as POSSÍVEIS. */
+  function placar(h) {
+    const conta = (a) => { const f = a.filter((x) => x.res && x.res.fim), g = f.filter((x) => x.res.r > 0).length;
+      return { n: a.length, f: f.length, g, p: f.length - g, ab: a.length - f.length, soma: f.reduce((s, x) => s + x.res.r, 0) }; };
+    const e = conta(h.filter((x) => !x.possivel && !x.madrugada)), p = conta(h.filter((x) => x.possivel));
+    const linha = (nome, c, cls) => '<div class="placar-item ' + cls + '"><b>' + nome + '</b><span class="big ' + (c.soma >= 0 ? 'up' : 'down') + '">' + rTxt(c.soma) + '</span><small>' +
+      c.n + ' sinais · ' + c.g + ' ganharam · ' + c.p + ' perderam' + (c.ab ? ' · ' + c.ab + ' abertos' : '') + '</small></div>';
+    return '<div class="placar">' + linha('ENTRADA (avisadas)', e, '') + linha('POSSÍVEL (só no site, sem aviso)', p, 'muted') + '</div>' +
+      '<p class="muted">Soma em R dos sinais já fechados (1R = o que se perde no stop). Com risco fixo de US$ X por operação, o resultado em dólar é a soma × X.</p>';
+  }
+
   function renderHistory() {
     const h = (state.scan && state.scan.history) || [];
-    $('history').innerHTML = '<h2>Sinais de ENTRADA e POSSÍVEL ENTRADA (histórico)</h2>' + (h.length
-      ? '<div class="hist-wrap"><table><tr><th>Quando</th><th>Ativo</th><th>Direção</th><th>Setup</th><th class="num">Score</th><th>Entrada</th><th>SL</th><th>TP1</th><th>TP3</th><th title="Onde o preço está agora em relação à entrada do sinal (1R = distância até o SL). Sinais das últimas 24 h.">Agora</th></tr>' +
+    $('history').innerHTML = '<h2>Sinais dos últimos 7 dias e resultado</h2>' + (h.length ? placar(h) : '') + (h.length
+      ? '<div class="hist-wrap"><table><tr><th>Quando</th><th>Ativo</th><th>Direção</th><th>Setup</th><th class="num">Score</th><th>Entrada</th><th>SL</th><th>TP1</th><th>Alvo (TP3)</th><th title="Como o sinal terminou: alvo, stop ou, sem nenhum dos dois em 24 h, o preço de então. Aberto = onde está agora.">Resultado</th></tr>' +
         h.map((x) => '<tr class="hist-row" data-asset="' + esc(x.asset) + '"><td>' + when(x.t) + '</td><td><b>' + esc(x.asset) + '</b>' + (x.madrugada ? ' <small class="muted" title="Saiu antes das 08:00, sem aviso. Às 08:00 só avisa se ainda não tocou o stop nem o TP1.">madrugada</small>' : '') + (x.atrasada ? ' <small class="possible" title="' + esc('Sinal das ' + when(x.sinal).slice(-5) + ' em ' + fmt(x.sinalEntry, x.digits) + '; avisado às 08:00 com o preço de então') + '">das ' + when(x.sinal).slice(-5) + '</small>' : '') + (x.possivel ? ' <small class="possible" title="' + esc('Não era ENTRADA: ' + (x.motivo || []).join('; ')) + '">possível</small>' : '') + '</td><td class="' + (x.dir === 'compra' ? 'up' : 'down') + '">' + esc(x.dir) +
           '</td><td>' + esc(x.setup) + '</td><td class="num">' + x.score + '</td><td>' + fmt(x.entry, x.digits) + '</td><td class="down">' + fmt(x.sl, x.digits) +
-          '</td><td class="up">' + fmt(x.tp1, x.digits) + '</td><td class="up">' + fmt(x.tp3, x.digits) + '</td><td class="num">' + agoraR(x) + '</td></tr>').join('') + '</table></div>' +
-        '<p class="muted">Últimos 7 dias. <span class="possible">possível</span> = POSSÍVEL ENTRADA (' + POSSIVEL_TXT + '). <b>Agora</b> = preço atual em relação à entrada (−1R = stop, +1R = TP1).</p>'
+          '</td><td class="up">' + fmt(x.tp1, x.digits) + '</td><td class="up">' + fmt(x.tp3, x.digits) + '</td><td class="num">' + resTxt(x) + '</td></tr>').join('') + '</table></div>' +
+        '<p class="muted"><span class="possible">possível</span> = POSSÍVEL ENTRADA (' + POSSIVEL_TXT + '; não vai mais para o celular). Saída do teste: stop ou alvo de 5R; sem nenhum dos dois em 24 h, fecha no preço.</p>'
       : '<p class="muted">Nenhum sinal de ENTRADA ainda. Quando aparecer, ele fica guardado aqui e chega no celular.</p>');
   }
 
@@ -425,7 +446,7 @@
         '<tr><td class="up">TP1</td><td>' + fmt(p.tp1, d) + '</td><td class="num">' + pips(p.tp1) + '</td><td class="num">1.0</td></tr>' +
         '<tr><td class="up">TP2</td><td>' + fmt(p.tp2, d) + '</td><td class="num">' + pips(p.tp2) + '</td><td class="num">' + fmt(p.rr.tp2, 2) + '</td></tr>' +
         '<tr><td class="up">TP3 ★</td><td>' + fmt(p.tp3, d) + '</td><td class="num">' + pips(p.tp3) + '</td><td class="num">' + fmt(p.rr.tp3, 2) + '</td></tr></table>' +
-        '<p class="muted">★ Saída sugerida pelo backtest: <b>TP3</b> com o stop original (deixar o lucro correr). TP1/TP2 são só referência.</p>' +
+        '<p class="muted">★ Saída do backtest: <b>alvo TP3 (5R)</b> com o stop original; se nenhum dos dois em 24 h, fechar. TP1/TP2 são só referência.</p>' +
         (asset.proxy
           ? '<p class="muted"><b>Lote:</b> não calculado (depende do contrato da corretora). ' + esc(proxyInfo(name)) + '</p>'
           : '<p><b>Lote:</b> ' + fmt(b.size.lots, 2) + ' (risco US$ ' + fmt(b.size.riskUsd, 0) + ' = ' + settings.riskPct + '% de US$ ' + settings.accountSize + ')</p>') +
