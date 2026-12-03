@@ -227,8 +227,7 @@
     const o = (x && x.out) || {};
     box.innerHTML = '<h2>Ranking da IA</h2>' + (busy ? '<p class="muted">' + esc(busy) + '</p>' : '') + (err ? '<p class="err">' + esc(err) + '</p>' : '') +
       (x ? (Array.isArray(o.ranking) && o.ranking.length ? '<ol class="tight">' + o.ranking.map((r) => '<li><b>' + esc(r.ativo) + '</b> — ' + esc(r.motivo) + '</li>').join('') + '</ol>' : '') +
-        '<p>' + esc(o.comentario_geral || '') + '</p>' + iaQuando(x) : '') +
-      '<p class="muted">A IA só comenta os números do motor. Ela não cria ENTRADA nem muda a regra.</p>';
+        '<p>' + esc(o.comentario_geral || '') + '</p>' + iaQuando(x) : '');
   }
 
   function renderAI() {
@@ -239,7 +238,7 @@
       html += '<div class="ai-out"><p><span class="stars">' + '★'.repeat(q) + '☆'.repeat(5 - q) + '</span> · confirma setup: <b>' + esc(out.confirma_setup) + '</b></p>' +
         '<p>' + esc(out.resumo) + '</p><h3>O que esperar</h3><p>' + esc(out.o_que_esperar) + '</p>' +
         (Array.isArray(out.riscos) && out.riscos.length ? '<h3>Riscos</h3><ul class="tight">' + out.riscos.map((r) => '<li>' + esc(r) + '</li>').join('') + '</ul>' : '') + iaQuando(x) + '</div>';
-    } else if (!busy) html += '<p class="muted">A IA comenta os números calculados (não cria preços nem ENTRADA).</p>';
+    }
     html += busy ? '<p class="muted">' + esc(busy) + '</p>' : '<button id="btn-ai" class="primary">' + (x ? 'Analisar de novo' : 'Analisar com IA') + '</button>';
     $('c-ai').innerHTML = html;
   }
@@ -259,7 +258,7 @@
     const unicos = (s.assets || []).filter((a) => a.scanT && a.scanT > tc).map((a) => a.name + ' às ' + when(a.scanT).slice(-5));
     setStatus((state.note ? state.note + ' — ' : '') + 'Última varredura de todos: ' + when(tc) + ' (' + agoTxt + ')' +
       (unicos.length ? ' · só ' + unicos.join(', ') + ' depois disso' : so ? ' · ' + so + ' atualizado às ' + when(s.t).slice(-5) : '') +
-      (n ? ' · ' + n + ' com erro' : '') + ' · ' + SCHEDULE);
+      (n ? ' · ' + n + ' com erro' : ''));
     $('setup-hint').classList.add('hidden');
   }
 
@@ -270,7 +269,7 @@
     $('list').innerHTML = rows.map((r) => {
       const b = r.best, e = errs[r.name];
       const setup = b ? esc(b.name) + ' — <b class="' + (b.dir === 'compra' ? 'up' : 'down') + '">' + b.dir + '</b><small>' +
-        (b.status === 'POSSÍVEL ENTRADA' ? '<b class="possible">POSSÍVEL ENTRADA</b> (' + POSSIVEL_TXT + '). <b>Não é ENTRADA:</b> ' + b.missing.map(esc).join(' · ') + ' · <b>preço atual ' + fmt(r.price, r.digits) + '</b>'
+        (b.status === 'POSSÍVEL ENTRADA' ? '<b class="possible">POSSÍVEL ENTRADA</b> (não validada). <b>Falta:</b> ' + b.missing.map(esc).join(' · ') + ' · <b>preço atual ' + fmt(r.price, r.digits) + '</b>'
           : b.status !== 'ENTRADA' && b.missing && b.missing.length ? '<b class="no-entry">NÃO ENTRAR.</b> <b>Falta:</b> ' + b.missing.map(esc).join(' · ') + ' · <b>preço atual ' + fmt(r.price, r.digits) + '</b>'
           : b.triggered ? 'Gatilho confirmado' : 'Área a ' + fmt(b.distAtr, 1) + ' ATR(H1)') + '</small>' : '<span class="muted">Nenhum setup</span>';
       return '<div class="row" data-asset="' + esc(r.name) + '">' +
@@ -289,10 +288,9 @@
     const ord = { ENTRAR: 0, ZONA: 1, OLHO: 2 }, l = rows.filter((r) => r.scalp && r.scalp.status).sort((a, b) => ord[a.scalp.status] - ord[b.scalp.status] || (a.scalp.faltaATR || 0) - (b.scalp.faltaATR || 0));
     const box = $('scalp-box');
     box.classList.remove('hidden');
-    box.innerHTML = '<h3>SCALPING agora <small class="muted">(' + esc(SCALP_TXT) + ')</small></h3>' + (l.length
+    box.innerHTML = '<h3>SCALPING agora <small class="muted">(M5, não validado)</small></h3>' + (l.length
       ? l.map((r) => '<div class="scalp-item s-' + r.scalp.status + '" data-asset="' + esc(r.name) + '"><b>' + esc(r.name) + '</b> <span class="muted">' + fmt(r.price, r.digits) + '</span>' + scalpBadge(r.scalp) + scalpLinha(r.scalp, r.digits) + '</div>').join('')
-      : '<p class="muted">Nenhum ativo com tendência clara e topo/fundo anterior a até 2 ATR do H1 agora.</p>') +
-      '<p class="muted">Tendência pelo H1, nível e gatilho no M5. 👀 = de olho no topo/fundo do M5 · ⏳ = chegou nele, esperando a vela M5 virar · COMPRAR/VENDER = virou: só este vai para o celular, com entrada, stop e alvo (sair em até 1 h).</p>';
+      : '<p class="muted">Nenhum agora.</p>');
   }
 
   const fatorDe = (name) => (state.scan && state.scan.fator && state.scan.fator[name]) || null;
@@ -325,8 +323,7 @@
         return '<tr' + (trava ? ' class="news-now"' : '') + '><td>' + esc(MA.news.fmtBR(e[0], now)) + '</td><td><b>' + esc(e[1]) + '</b></td><td class="' + (e[2] === 'H' ? 'down' : 'warn-txt') + '">' +
           (e[2] === 'H' ? 'alto' : 'médio') + '</td><td>' + esc(e[3]) + (trava ? ' <b class="down">· travando ENTRADA</b>' : '') + '</td><td><small>' + esc(afeta.join(', ')) + '</small></td></tr>';
       }).join('') + '</table></div>'
-      : '<p class="muted">Nenhuma notícia de impacto alto ou médio nas próximas 24 h para as moedas acompanhadas.</p>') +
-      '<p class="muted">Horários de Brasília (Forex Factory). Notícia de impacto <b class="down">alto</b> trava os ativos da moeda de 30 min antes a 30 min depois (ouro, NAS100 e US30 seguem o USD).</p>';
+      : '<p class="muted">Nenhuma notícia de impacto alto ou médio nas próximas 24 h para as moedas acompanhadas.</p>');
   }
 
   /* Ranking da força das moedas (24 h) da última varredura. */
@@ -338,7 +335,7 @@
     return '<h3>Força das moedas (24 h)</h3><div class="forca">' + lista.map(([m, v]) =>
       '<span class="fz-row"><b>' + m + '</b><i class="fz-bar"><i class="' + (v >= 0 ? 'fz-up' : 'fz-down') + '" style="width:' + Math.round(50 * Math.abs(v) / max) + '%;' + (v >= 0 ? 'left:50%' : 'right:50%') + '"></i></i><small>' +
       (v >= 0 ? '+' : '−') + Math.abs(100 * v).toFixed(2).replace('.', ',') + '%</small></span>').join('') +
-      '</div><p class="muted">ENTRADA só quando a moeda comprada está mais forte que a vendida nas últimas 24 h.</p>';
+      '</div>';
   }
 
   /* Onde o preço está hoje em relação ao sinal, em R (1R = distância entrada→SL). Só para sinais das últimas 24 h. */
@@ -367,8 +364,7 @@
     const e = conta(h.filter((x) => !x.possivel && !x.madrugada && !x.pico && !x.scalp)), p = conta(h.filter((x) => x.possivel)), k = conta(h.filter((x) => x.pico)), sc = conta(h.filter((x) => x.scalp));
     const linha = (nome, c, cls) => '<div class="placar-item ' + cls + '"><b>' + nome + '</b><span class="big ' + (c.soma >= 0 ? 'up' : 'down') + '">' + rTxt(c.soma) + '</span><small>' +
       c.n + ' sinais · ' + c.g + ' ganharam · ' + c.p + ' perderam' + (c.ab ? ' · ' + c.ab + ' abertos' : '') + '</small></div>';
-    return '<div class="placar">' + linha('ENTRADA (avisadas)', e, '') + linha('PICO (scalping, avisado)', k, '') + linha('SCALPING M5 (avisado)', sc, '') + linha('POSSÍVEL (só no site, sem aviso)', p, 'muted') + '</div>' +
-      '<p class="muted">Soma em R dos sinais já fechados (1R = o que se perde no stop). Com risco fixo de US$ X por operação, o resultado em dólar é a soma × X.</p>';
+    return '<div class="placar">' + linha('ENTRADA (avisadas)', e, '') + linha('PICO (scalping, avisado)', k, '') + linha('SCALPING M5 (avisado)', sc, '') + linha('POSSÍVEL (só no site, sem aviso)', p, 'muted') + '</div>';
   }
 
   function renderHistory() {
@@ -378,7 +374,7 @@
         h.map((x) => '<tr class="hist-row" data-asset="' + esc(x.asset) + '"><td>' + when(x.t) + '</td><td><b>' + esc(x.asset) + '</b>' + (x.madrugada ? ' <small class="muted" title="Saiu antes das 08:00, sem aviso. Às 08:00 só avisa se ainda não tocou o stop nem o TP1.">madrugada</small>' : '') + (x.atrasada ? ' <small class="possible" title="' + esc('Sinal das ' + when(x.sinal).slice(-5) + ' em ' + fmt(x.sinalEntry, x.digits) + '; avisado às 08:00 com o preço de então') + '">das ' + when(x.sinal).slice(-5) + '</small>' : '') + (x.pico ? ' <small class="pico" title="' + esc('Pico contra a tendência: ' + PICO_TXT) + '">pico</small>' : '') + (x.scalp ? ' <small class="pico" title="' + esc('SCALPING M5: ' + SCALP_TXT) + '">scalping</small>' : '') + (x.possivel ? ' <small class="possible" title="' + esc('Não era ENTRADA: ' + (x.motivo || []).join('; ')) + '">possível</small>' : '') + '</td><td class="' + (x.dir === 'compra' ? 'up' : 'down') + '">' + esc(x.dir) +
           '</td><td>' + esc(x.setup) + '</td><td class="num">' + x.score + '</td><td>' + fmt(x.entry, x.digits) + '</td><td class="down">' + fmt(x.sl, x.digits) +
           '</td><td class="up">' + fmt(x.tp1, x.digits) + '</td><td class="up">' + fmt(x.tp3, x.digits) + '</td><td class="num">' + resTxt(x) + '</td></tr>').join('') + '</table></div>' +
-        '<p class="muted"><span class="possible">possível</span> = POSSÍVEL ENTRADA (' + POSSIVEL_TXT + '; não vai mais para o celular). Saída do teste: stop ou alvo de 5R; sem nenhum dos dois em 24 h, fecha no preço.</p>'
+        ''
       : '<p class="muted">Nenhum sinal de ENTRADA ainda. Quando aparecer, ele fica guardado aqui e chega no celular.</p>');
   }
 
@@ -413,7 +409,8 @@
     if (!assetBy(name)) return;
     state.current = name; scanButtons();
     if (!keepView) { state.userPlan = null; show('detalhe'); }
-    if (location.hash !== '#' + name) history.replaceState(null, '', '#' + name);
+    // nova entrada no histórico: o voltar do celular/navegador volta para o painel em vez de sair do site
+    if (location.hash !== '#' + name) history.pushState({ ativo: name }, '', '#' + name);
     $('d-title').textContent = name;
     if (!state.scan) { $('d-status').innerHTML = '<span class="muted">Carregando…</span>'; return; }
     if (!state.full[name]) $('d-status').innerHTML = '<span class="muted">Carregando…</span>';
@@ -421,9 +418,14 @@
     if (state.current === name) renderDetail();
   }
 
+  /* Botão "← Painel": se o detalhe foi aberto pelo site, volta no histórico (o mesmo que o voltar do celular); senão só troca a tela. */
   function back() {
+    if (history.state && history.state.ativo) { history.back(); return; }
+    painel();
+  }
+  function painel() {
     state.current = null;
-    history.replaceState(null, '', location.pathname + location.search);
+    if (location.hash) history.replaceState(null, '', location.pathname + location.search);
     show('painel'); renderList();
   }
 
@@ -457,8 +459,8 @@
       (sc.status === 'ENTRAR'
         ? '<table><tr><td>Entrada</td><td>' + fmt(sc.entry, d) + '</td></tr><tr><td class="down">SL</td><td>' + fmt(sc.sl, d) + '</td></tr><tr><td class="up">Alvo (' + sc.alvoR + 'R)</td><td>' + fmt(sc.tp, d) + '</td></tr></table><p class="muted">Sair em até ' + sc.maxMin + ' min se não bater stop nem alvo.</p>'
         : sc.status === 'ZONA'
-          ? '<p class="muted">Ponta até agora: ' + fmt(sc.ponta, d) + '. O stop fica além da ponta; alvo 1R; sair em até 1 h. A nuvem olha este ativo a cada 15 min e avisa no celular quando a vela M5 virar.</p>'
-          : '<p class="muted">Nível do M5: ' + fmt(sc.nivel, d) + ' · falta ' + fmt(sc.falta, d) + ' (' + fmt(sc.faltaATR, 2) + ' ATR do M5)' + (sc.nivelH1 != null ? ' · zona maior no H1: ' + fmt(sc.nivelH1, d) : '') + '. A até 1,5 ATR do M5, a nuvem olha este ativo a cada 15 min.</p>') +
+          ? '<p class="muted">Ponta: ' + fmt(sc.ponta, d) + ' · alvo 1R · até 1 h.</p>'
+          : '<p class="muted">Nível do M5: ' + fmt(sc.nivel, d) + ' · falta ' + fmt(sc.falta, d) + ' (' + fmt(sc.faltaATR, 2) + ' ATR do M5)' + (sc.nivelH1 != null ? ' · zona maior no H1: ' + fmt(sc.nivelH1, d) : '') + '</p>') +
       '<p class="muted">' + SCALP_TXT + '.</p></div>';
   }
 
@@ -499,7 +501,7 @@
     if (b) {
       const p = b.plan, pips = (x) => fmt(Math.abs(x - p.entry) / asset.pip, 1);
       $('c-setup').innerHTML = picoHtml(r.pico, d) + scalpHtml(r.scalp, d) + '<h2>' + esc(b.name) + ' — <span class="' + (b.dir === 'compra' ? 'up' : 'down') + '">' + b.dir + '</span> ' + badge(b.status) + '</h2>' +
-        '<p class="muted">' + (b.triggered ? 'Gatilho confirmado na varredura (entrada a mercado).' : 'Ainda sem gatilho: não é sinal. Plano abaixo só para acompanhar (no backtest, ordem limite na área sem esperar o gatilho não deu lucro).') + '</p>' +
+        '<p class="muted">' + (b.triggered ? 'Gatilho confirmado.' : 'Sem gatilho: não é sinal.') + '</p>' +
         (b.missing.length ? '<div class="missing">' + (b.status === 'POSSÍVEL ENTRADA'
           ? '<b class="possible">POSSÍVEL ENTRADA</b> · preço atual ' + fmt(r.price, d) + '<br><small>Gatilho com D1 e H4 a favor, mas ' + POSSIVEL_TXT + '. A decisão é sua.</small><br><b>Por que não é ENTRADA:</b>'
           : '<b class="no-entry">NÃO ENTRAR AINDA</b> · preço atual ' + fmt(r.price, d) + '<br><b>Falta para ENTRADA:</b>') + '<ul class="tight">' + b.missing.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>' +
@@ -510,7 +512,7 @@
         '<tr><td class="up">TP1</td><td>' + fmt(p.tp1, d) + '</td><td class="num">' + pips(p.tp1) + '</td><td class="num">1.0</td></tr>' +
         '<tr><td class="up">TP2</td><td>' + fmt(p.tp2, d) + '</td><td class="num">' + pips(p.tp2) + '</td><td class="num">' + fmt(p.rr.tp2, 2) + '</td></tr>' +
         '<tr><td class="up">TP3 ★</td><td>' + fmt(p.tp3, d) + '</td><td class="num">' + pips(p.tp3) + '</td><td class="num">' + fmt(p.rr.tp3, 2) + '</td></tr></table>' +
-        '<p class="muted">★ Saída do backtest: <b>alvo TP3 (5R)</b> com o stop original; se nenhum dos dois em 24 h, fechar. TP1/TP2 são só referência.</p>' +
+        '<p class="muted">★ Saída: alvo TP3 (5R) ou 24 h.</p>' +
         (asset.proxy
           ? '<p class="muted"><b>Lote:</b> não calculado (depende do contrato da corretora). ' + esc(proxyInfo(name)) + '</p>'
           : '<p><b>Lote:</b> ' + fmt(b.size.lots, 2) + ' (risco US$ ' + fmt(b.size.riskUsd, 0) + ' = ' + settings.riskPct + '% de US$ ' + settings.accountSize + ')</p>') +
@@ -583,7 +585,10 @@
     document.addEventListener('visibilitychange', () => { if (!document.hidden) busca(); });
     window.addEventListener('pageshow', (e) => { if (e.persisted) { ultimaVez = 0; busca(); } });
     window.addEventListener('focus', busca);
-    window.addEventListener('hashchange', () => { const a = decodeURIComponent(location.hash.slice(1)); if (assetBy(a)) openAsset(a); else if (state.current) back(); });
+    // voltar/avançar do navegador ou do celular: o endereço manda (#ATIVO = detalhe, sem # = painel)
+    const segueEndereco = () => { const a = decodeURIComponent(location.hash.slice(1)); if (assetBy(a)) { if (a !== state.current) openAsset(a); } else if (state.current) painel(); };
+    window.addEventListener('popstate', segueEndereco);
+    window.addEventListener('hashchange', segueEndereco);
     setInterval(() => { if (!document.hidden) load(); }, RELOAD_MS);
     setInterval(statusLine, 60000);
   }
@@ -593,7 +598,12 @@
     bind();
     if (!window.LightweightCharts) setStatus('Biblioteca de gráficos não carregou (sem internet?).');
     const target = decodeURIComponent(location.hash.slice(1));
-    if (assetBy(target)) { state.current = target; show('detalhe'); $('d-title').textContent = target; }
+    if (assetBy(target)) {
+      // veio direto num ativo (link da notificação): põe o painel embaixo no histórico, para o voltar cair nele
+      history.replaceState(null, '', location.pathname + location.search);
+      history.pushState({ ativo: target }, '', '#' + target);
+      state.current = target; show('detalhe'); $('d-title').textContent = target;
+    }
     await load();
     if (state.current) await openAsset(state.current, true);
     // veio de uma notificação (?s=horário da varredura): se o GitHub ainda serve a anterior, insiste até a nova chegar
