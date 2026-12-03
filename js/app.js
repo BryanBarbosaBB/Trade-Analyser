@@ -282,6 +282,17 @@
         '<div class="c-status">' + badge(r.status) + scalpBadge(r.scalp) + '</div>' +
         '<div class="c-time time">' + MA.chart.fmtTime(r.updated + MA.data.TF_SEC.M15) + (r.stale || r.velho ? ' <span class="err">(antigo)</span>' : '') + '</div></div>';
     }).join('');
+    renderScalpBox(rows);
+  }
+  /* Quadro do topo: todos os ativos com SCALPING (ENTRAR, na zona, de olho), o mais urgente primeiro. */
+  function renderScalpBox(rows) {
+    const ord = { ENTRAR: 0, ZONA: 1, OLHO: 2 }, l = rows.filter((r) => r.scalp && r.scalp.status).sort((a, b) => ord[a.scalp.status] - ord[b.scalp.status] || (a.scalp.faltaATR || 0) - (b.scalp.faltaATR || 0));
+    const box = $('scalp-box');
+    box.classList.remove('hidden');
+    box.innerHTML = '<h3>SCALPING agora <small class="muted">(' + esc(SCALP_TXT) + ')</small></h3>' + (l.length
+      ? l.map((r) => '<div class="scalp-item s-' + r.scalp.status + '" data-asset="' + esc(r.name) + '"><b>' + esc(r.name) + '</b> <span class="muted">' + fmt(r.price, r.digits) + '</span>' + scalpBadge(r.scalp) + scalpLinha(r.scalp, r.digits) + '</div>').join('')
+      : '<p class="muted">Nenhum ativo com tendência clara e topo/fundo anterior a até 2 ATR do H1 agora.</p>') +
+      '<p class="muted">👀 = de olho no nível (aviso discreto no celular) · ⏳ = chegou no nível, esperando a vela M15 virar (aviso no celular) · ENTRAR = virou (aviso com entrada, stop e alvo).</p>';
   }
 
   const fatorDe = (name) => (state.scan && state.scan.fator && state.scan.fator[name]) || null;
@@ -551,6 +562,7 @@
     $('btn-rank').addEventListener('click', () => { state.showRank = true; pedirIA('rank'); });
     $('c-ai').addEventListener('click', (e) => { if (e.target.id === 'btn-ai') pedirIA(state.current); });
     $('list').addEventListener('click', (e) => { const row = e.target.closest('.row'); if (row) openAsset(row.dataset.asset); });
+    $('scalp-box').addEventListener('click', (e) => { const it = e.target.closest('.scalp-item'); if (it) openAsset(it.dataset.asset); });
     $('history').addEventListener('click', (e) => { const row = e.target.closest('.hist-row'); if (row) openAsset(row.dataset.asset); });
     $('btn-back').addEventListener('click', back);
     $('tf-tabs').addEventListener('click', (e) => { const tf = e.target.dataset && e.target.dataset.tf; if (tf && state.full[state.current]) { state.tf = tf; renderDetail(); } });

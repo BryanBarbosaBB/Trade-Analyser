@@ -717,24 +717,28 @@ test('PICO: aviso próprio (scalping, não validado), um por pico, histórico co
   } finally { MA.pico.detect = real; }
 });
 
-test('SCALPING: OLHO/ZONA só no site e na vigia, ENTRAR avisa uma vez por zona e vai ao histórico', async () => {
+test('SCALPING: OLHO e ZONA avisam uma vez por zona (OLHO discreto), ENTRAR avisa uma vez por zona e vai ao histórico', async () => {
   const dir = tmp(), log = { td: [], ntfy: [] }, real = MA.scalp.detect;
   let sc = null;
   MA.scalp.detect = (asset) => (asset.name === 'EURUSD' ? sc : null);
   try {
     const run = (now) => runScan({ dir, key: 'k', topic: 't', fetchFn: fakeFetch(log, now), now, throttle: noThrottle, log: quiet });
-    const conta = () => log.ntfy.filter((n) => /^SCALPING/.test(n.title)).length;
+    const conta = () => log.ntfy.filter((n) => /^SCALPING (VENDA|COMPRA)/.test(n.title)).length;
+    const avisos = (re) => log.ntfy.filter((n) => re.test(n.title));
     sc = { status: 'OLHO', dir: 'venda', tendencia: 'baixa', texto: 'x', nivel: 1.102, zonaT: NOW - 86400, falta: 0.002, faltaATR: 1.5, alvoR: 2, maxHoras: 4 };
     const a = await run(NOW);
     assert.deepEqual(a.perto, [], 'zona longe: sem vigia'); assert.equal(conta(), 0);
+    const olho = avisos(/^SCALPING de olho/); assert.equal(olho.length, 1); assert.match(olho[0].title, /EURUSD VENDA se subir até 1\.10200/); assert.equal(olho[0].priority, 2, 'de olho é discreto');
     assert.equal(a.assets.find((x) => x.name === 'EURUSD').scalp.status, 'OLHO', 'o site recebe o OLHO');
     sc = { ...sc, faltaATR: 0.4 };
     assert.deepEqual((await run(NOW + 900)).perto, ['EURUSD'], 'zona perto: vigia'); assert.equal(conta(), 0);
+    assert.equal(avisos(/^SCALPING de olho/).length, 1, 'mesma zona: de olho não repete');
     sc = { ...sc, status: 'ZONA', gatilho: 1.1015, ponta: 1.1021 };
-    assert.deepEqual((await run(NOW + 1800)).perto, ['EURUSD']); assert.equal(conta(), 0, 'ZONA não avisa');
+    assert.deepEqual((await run(NOW + 1800)).perto, ['EURUSD']); assert.equal(conta(), 0, 'ZONA não é entrada');
+    const zona = avisos(/^SCALPING na zona/); assert.equal(zona.length, 1); assert.match(zona[0].title, /abaixo de 1\.10150/); assert.equal(zona[0].priority, 4);
     sc = { ...sc, status: 'ENTRAR', texto: 'tendência de baixa; o preço subiu até o topo anterior', entry: 1.1012, sl: 1.1024, tp: 1.0988 };
     const b = await run(NOW + 2700);
-    const av = log.ntfy.filter((n) => /^SCALPING/.test(n.title));
+    const av = log.ntfy.filter((n) => /^SCALPING (VENDA|COMPRA)/.test(n.title));
     assert.equal(av.length, 1); assert.match(av[0].title, /^SCALPING VENDA EURUSD \(não validado\)/); assert.match(av[0].message, /Sair em até 4 h/);
     const h = b.history.find((x) => x.scalp); assert.ok(h); assert.equal(h.maxVelas, 16); assert.equal(h.tp3, 1.0988);
     await run(NOW + 3600);

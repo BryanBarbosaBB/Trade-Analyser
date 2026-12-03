@@ -223,3 +223,9 @@ ul.tight li::marker { color: var(--accent); }
 .b-SCALP { background: transparent; color: var(--warn); border: 1px solid var(--warn); margin-left: 4px; }
 .b-SCALP.s-OLHO { opacity: .6; border-style: dashed; }
 .b-SCALP.s-ENTRAR { background: var(--warn); color: #111; }
+
+.scalp-box { border: 1px solid var(--warn); margin-bottom: 12px; }
+.scalp-box h3 { margin: 0 0 8px; }
+.scalp-item { padding: 6px 0; border-top: 1px solid rgba(255,255,255,.06); cursor: pointer; }
+.scalp-item .pico, .scalp-item .pico-perto { margin-top: 2px; }
+.scalp-item.s-ENTRAR { background: rgba(255,200,0,.08); }

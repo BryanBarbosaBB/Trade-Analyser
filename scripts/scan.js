@@ -65,12 +65,12 @@ async function notify(fetchFn, topic, title, message, click, priority = 5) {
 }
 
 /* Segundo canal (opcional): Telegram, secrets TELEGRAM_TOKEN (do @BotFather) e TELEGRAM_CHAT (o seu chat id). */
-async function telegram(fetchFn, tg, text) {
+async function telegram(fetchFn, tg, text, silencioso = false) {
   if (!tg || !tg.token || !tg.chat) return false;
   try {
     const res = await fetchFn('https://api.telegram.org/bot' + tg.token + '/sendMessage', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chat_id: tg.chat, text, disable_web_page_preview: true }),
+      body: JSON.stringify({ chat_id: tg.chat, text, disable_web_page_preview: true, ...(silencioso ? { disable_notification: true } : {}) }),
     });
     return res.ok;
   } catch (e) { return false; }
@@ -391,6 +391,22 @@ async function runScan({ dir, key, topic, tg, fetchFn = fetch, now = Math.floor(
         const sentTg = await telegram(fetchFn, tg, title + '\n' + msg + '\n' + SITE + '#' + asset.name);
         log('  -> SCALPING alerta ' + (sent ? 'enviado' : 'NÃO enviado') + (tg && tg.token ? ' | Telegram ' + (sentTg ? 'enviado' : 'NÃO enviado') : ''));
         if (sent || sentTg || !(topic || (tg && tg.token))) { out.scalpVisto[sk] = now; out.history.unshift(item); }
+      }
+      // SCALPING de olho (👀, aviso discreto) e na zona (⏳): um aviso de cada por zona, pedido do usuário. Não vão ao histórico.
+      const ska = sc && sk + '|' + sc.status;
+      if (sc && (sc.status === 'OLHO' || sc.status === 'ZONA') && !quieto && !velho && !out.scalpVisto[ska] && !(sc.status === 'OLHO' && out.scalpVisto[sk + '|ZONA'])) {
+        const D = sc.dir.toUpperCase(), venda = sc.dir === 'venda';
+        const title = sc.status === 'OLHO'
+          ? 'SCALPING de olho: ' + asset.name + ' ' + D + ' se ' + (venda ? 'subir' : 'cair') + ' até ' + fx(sc.nivel)
+          : 'SCALPING na zona: ' + asset.name + ' ' + D + ' se M15 fechar ' + (venda ? 'abaixo' : 'acima') + ' de ' + fx(sc.gatilho);
+        const msg = [sc.texto[0].toUpperCase() + sc.texto.slice(1) + '.',
+          sc.status === 'OLHO' ? 'Preço agora ' + fx(s.price) + ' (falta ' + fx(sc.falta) + '). Ainda não é entrada.'
+            : 'Preço agora ' + fx(s.price) + ', ponta ' + fx(sc.ponta) + '. Ainda não é entrada: o aviso SCALPING ' + D + ' sai quando a vela virar.',
+          'Não validado: no histórico esse padrão perdeu ~0,1R por operação (scripts/lab19.js e lab20.js).'].join('\n');
+        const sent = await notify(fetchFn, topic, title, msg, SITE + '?s=' + now + '#' + asset.name, sc.status === 'OLHO' ? 2 : 4);
+        const sentTg = await telegram(fetchFn, tg, title + '\n' + msg + '\n' + SITE + '#' + asset.name, sc.status === 'OLHO');
+        log('  -> SCALPING ' + sc.status + ' aviso ' + (sent ? 'enviado' : 'NÃO enviado') + (tg && tg.token ? ' | Telegram ' + (sentTg ? 'enviado' : 'NÃO enviado') : ''));
+        if (sent || sentTg || !(topic || (tg && tg.token))) out.scalpVisto[ska] = now;
       }
     } catch (e) {
       out.errors[asset.name] = e.message;
