@@ -43,7 +43,8 @@ function mensagem(g, now) {
     title: 'Notícia forte em ' + min + ' min: ' + g.moeda + ' às ' + hora(g.t),
     message: [chave, 'Ativos afetados: ' + g.afeta.join(', '),
       'ENTRADA e POSSÍVEL ENTRADA ficam travadas nesses ativos das ' + hora(g.t - 1800) + ' às ' + hora(g.t + 1800) + '.',
-      'Se tiver operação aberta neles, o preço pode saltar e bater o stop.'].join('\n'),
+      'Se tiver operação aberta neles, o preço pode saltar e bater o stop.',
+      'Depois da notícia, a nuvem olha os preços a cada 1 min (dos 5 aos 15 min) e avisa COMPRAR/VENDER se a moeda disparar (não validado).'].join('\n'),
   };
 }
 
