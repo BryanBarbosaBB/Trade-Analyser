@@ -1,7 +1,7 @@
-# Varredura automática de segunda a sexta, 04:00–17:30 de Brasília (horários em scripts/agenda.js):
-#   04:00–07:45 a cada 15 min, sem aviso (o que ainda vale é avisado às 08:00); 08:00–17:30 a cada 30 min.
-#   Às :15/:45 das 08:15 às 17:45, só os ativos perto do PICO (js/pico.js), se houver.
-#   ~360 consultas/dia + vigia do PICO (limite grátis da Twelve Data: 800).
+# Varredura automática de segunda a sexta, só das 07:00 às 18:00 de Brasília (horários em scripts/agenda.js; nada de madrugada):
+#   07:00–17:30 a cada 30 min, todos os ativos (~350 consultas/dia).
+#   Nos outros minutos múltiplos de 5 (07:05–17:55), só os ativos perto do SCALPING/PICO (até 3), enquanto sobrar cota
+#   (limite grátis da Twelve Data: 800; a vigia nunca come a reserva das varreduras completas).
 #
 # Como garante o horário: o cron do GitHub atrasa e pula horários, então cada rodada, ao terminar, ESPERA o próximo
 # horário e dispara a seguinte (a "corrente"). O cron abaixo é só reserva: religa a corrente se ela cair.
@@ -87,7 +87,7 @@ jobs:
           TELEGRAM_CHAT: ${{ secrets.TELEGRAM_CHAT }}
           GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
         run: |
-          s=$(node scripts/agenda.js espera)
+          s=$(node scripts/agenda.js espera dados)
           fim=$(( $(date +%s) + s ))
           echo "Próxima rodada em $((s / 60)) min ($(date -u -d "+$s sec" +'%H:%M') UTC)"
           # escuta os botões do site; se falhar, só espera

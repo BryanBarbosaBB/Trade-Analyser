@@ -33,11 +33,11 @@ test('notícias: agrupa por horário e moeda, só alto impacto e só moedas dos 
   assert.match(m.message, /travadas nesses ativos das 10:00 às 11:00/);
 });
 
-test('notícias: aviso só das 08:00 às 17:59 de Brasília (nada de madrugada)', () => {
+test('notícias: aviso só das 07:00 às 17:59 de Brasília (nada de madrugada)', () => {
   const brt = (h, m = 0) => Date.UTC(2026, 11, 2, h + 3, m) / 1000;
   assert.equal(horarioAviso(brt(4, 45)), false);
-  assert.equal(horarioAviso(brt(7, 59)), false);
-  assert.equal(horarioAviso(brt(8)), true);
+  assert.equal(horarioAviso(brt(6, 59)), false);
+  assert.equal(horarioAviso(brt(7)), true);
   assert.equal(horarioAviso(brt(17, 59)), true);
   assert.equal(horarioAviso(brt(18)), false);
 });

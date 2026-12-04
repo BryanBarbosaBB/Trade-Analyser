@@ -9,7 +9,7 @@
 
   const REPO = 'BryanBarbosaBB/Trade-Analyser', BRANCH = 'dados';
   const RELOAD_MS = 5 * 60 * 1000;
-  const SCHEDULE = 'automática nos dias úteis: a cada 15 min das 04:00 às 07:45 (sem aviso; o que ainda vale é avisado às 08:00) e a cada 30 min das 08:00 às 17:30 de Brasília';
+  const SCHEDULE = 'automática nos dias úteis, das 07:00 às 18:00 de Brasília: todos os ativos a cada 30 min e, a cada 5 min, os que estão perto do SCALPING/PICO';
 
   const settings = structuredClone(MA.DEFAULT_SETTINGS);
   const state = { scan: null, ref: BRANCH, full: {}, errors: {}, current: null, tf: 'M15', userPlan: null, loading: false,
@@ -471,7 +471,7 @@
     const cls = pk.dir === 'compra' ? 'up' : 'down';
     return pk.status === 'PICO'
       ? '<small class="pico"><b>PICO ' + pk.dir.toUpperCase() + '</b> @ ' + fmt(pk.entry, digits) + ' · SL ' + fmt(pk.sl, digits) + ' · alvo ' + fmt(pk.tp, digits) + ' (' + pk.alvoR + 'R, até ' + pk.maxHoras + ' h)</small>'
-      : '<small class="pico-perto">⏳ perto do PICO (<b class="' + cls + '">' + pk.dir + '</b> a favor da ' + esc(pk.tendencia) + '): falta ' + (pk.falta || []).map(esc).join(' · ') + ' · varrido a cada 15 min</small>';
+      : '<small class="pico-perto">⏳ perto do PICO (<b class="' + cls + '">' + pk.dir + '</b> a favor da ' + esc(pk.tendencia) + '): falta ' + (pk.falta || []).map(esc).join(' · ') + ' · varrido a cada 5 min</small>';
   }
   function picoHtml(pk, d) {
     if (!pk || !pk.status) return '';
@@ -480,7 +480,7 @@
       '<p>' + esc(pk.texto[0].toUpperCase() + pk.texto.slice(1)) + '.</p>' +
       (pk.status === 'PICO'
         ? '<table><tr><td>Entrada</td><td>' + fmt(pk.entry, d) + '</td></tr><tr><td class="down">SL</td><td>' + fmt(pk.sl, d) + '</td></tr><tr><td class="up">Alvo (' + pk.alvoR + 'R)</td><td>' + fmt(pk.tp, d) + '</td></tr></table><p class="muted">Sair em até ' + pk.maxHoras + ' h se não bater stop nem alvo.</p>'
-        : '<p><b>Falta:</b></p><ul class="tight">' + (pk.falta || []).map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul><p class="muted">Nível: ' + fmt(pk.nivel, d) + ' · ponta do movimento: ' + fmt(pk.ponta, d) + '. Enquanto estiver perto, a nuvem varre este ativo a cada 15 min.</p>') +
+        : '<p><b>Falta:</b></p><ul class="tight">' + (pk.falta || []).map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul><p class="muted">Nível: ' + fmt(pk.nivel, d) + ' · ponta do movimento: ' + fmt(pk.ponta, d) + '. Enquanto estiver perto, a nuvem varre este ativo a cada 5 min.</p>') +
       '<p class="muted">' + PICO_TXT + '.</p></div>';
   }
 

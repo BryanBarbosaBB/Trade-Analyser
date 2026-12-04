@@ -7,7 +7,7 @@
      armar      uma vela M5 chega a ≤ 0,3·ATR(M5) do nível sem passar dele mais que 1·ATR(M5); vale por 30 min
      gatilho    a primeira vela M5 a favor da tendência que fecha além da mínima (venda) / máxima (compra) da anterior
      stop       além da ponta + 0,2·ATR(M5) (mínimo 0,5·ATR(M5)); alvo P.alvo·R; sair em até P.maxVelas velas M5
-   A varredura roda a cada 15 min: ENTRAR vale se o gatilho saiu nas últimas 3 velas M5, sem tocar stop nem alvo depois, e o
+   A varredura roda a cada 30 min (e a cada 5 min nos ativos perto): ENTRAR vale se o gatilho saiu nas últimas 3 velas M5, sem tocar stop nem alvo depois, e o
    preço atual ainda está perto da entrada (o risco a partir de agora fica entre 0,5R e 1,5R do original). A entrada é o preço atual.
    Estados: ENTRAR (aviso no celular) | ZONA (chegou no nível, esperando a vela virar) | OLHO (nível à frente a até 3 ATR do M5).
    NÃO VALIDADO: scripts/lab21.js e scripts/lab22.js perderam com o spread (no M5 o spread come ~0,16R por operação). */

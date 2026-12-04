@@ -8,7 +8,7 @@
                 confirmado há mais de 6 h, sem passar dele mais que 1·ATR(H1)
      gatilho    a última vela M15 fecha a favor da tendência e além da mínima/máxima da anterior (rejeição)
      stop       além da ponta + 0,2·ATR(M15) (mínimo 0,5·ATR(M15)); alvo 2R; sair em até 4 h
-   PERTO = pico já ≥ 2·ATR(M15) chegando a ≤ 1·ATR(H1) do nível, ainda sem gatilho (a varredura olha esse ativo a cada 15 min). */
+   PERTO = pico já ≥ 2·ATR(M15) chegando a ≤ 1·ATR(H1) do nível, ainda sem gatilho (a varredura olha esse ativo a cada 5 min). */
 (function (MA) {
   'use strict';
   const P = { N: 8, X: 3, XPerto: 2, alvo: 2, maxVelas: 16, h0: 7, h1: 20 };

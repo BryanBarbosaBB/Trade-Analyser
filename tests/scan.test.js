@@ -363,60 +363,101 @@ test('orçamento: um dia inteiro no agendamento do workflow cabe nas 800 consult
   const { isSlot, custoRestante } = require('../scripts/agenda.js');
   // véspera às 20:45 UTC (última rodada do dia anterior) para começar com velas salvas; depois, os horários da agenda
   const runs = [day - 3 * 3600 - 900];
-  for (let t = day; t < day + 86400; t += 900) if (isSlot(t)) runs.push(t + 90);
+  for (let t = day; t < day + 86400; t += 1800) if (isSlot(t)) runs.push(t + 90);
   let total = 0;
   for (const [i, now] of runs.entries()) {
     const o = await runScan({ dir, key: 'k', topic: '', fetchFn: fakeFetch(log, now), now, throttle: noThrottle, log: quiet });
     if (i > 0) total += o.requests;
   }
   console.log('consultas no dia:', total, '| varreduras:', runs.length - 1, '| reserva estimada:', custoRestante(day));
-  assert.ok(total < 720, 'consultas no dia: ' + total);
-  assert.ok(custoRestante(day) >= total && custoRestante(day) <= 760, 'estimativa de custo cobre o real: ' + custoRestante(day));
+  assert.ok(total < 400, 'consultas no dia: ' + total);
+  assert.ok(custoRestante(day) >= total && custoRestante(day) <= 400, 'estimativa de custo cobre o real: ' + custoRestante(day));
+  assert.equal(runs.length - 1, 22, '07:00–17:30 a cada 30 min');
 });
 
-test('agenda: 04:00–07:45 de Brasília a cada 15 min, 08:00–17:30 a cada 30 min, de segunda a sexta (lab13)', () => {
-  const { isSlot } = require('../scripts/agenda.js');
+test('orçamento: dia com vigia de 3 ativos a cada 5 min cabe na cota (a vigia para quando a cota aperta)', async () => {
+  const dir = tmp(), log = { td: [], ntfy: [] };
+  const day = Date.UTC(2026, 10, 18) / 1000;
+  const { isSlot, isVigia, deveVarrer, custoRestante } = require('../scripts/agenda.js');
+  await runScan({ dir, key: 'k', topic: '', fetchFn: fakeFetch(log, day - 3 * 3600 - 900), now: day - 3 * 3600 - 900, throttle: noThrottle, log: quiet });
+  const tres = MA.DEFAULT_ASSETS.filter((a) => a.enabled).slice(0, 3).map((a) => a.name);
+  let total = 0, ultima = 0, qualquer = 0, vigias = 0;
+  for (let s = day; s < day + 86400; s += 300) {
+    const now = s + 90;
+    if (!deveVarrer(now, ultima, qualquer, 3, total)) continue;
+    const completa = isSlot(s);
+    const o = await runScan({ dir, key: 'k', topic: '', fetchFn: fakeFetch(log, now), now, throttle: noThrottle, log: quiet, so: completa ? null : tres });
+    total += o.requests; qualquer = now; if (completa) ultima = now; else vigias++;
+    assert.ok(total + custoRestante(now) <= 790, 'sobra para as completas às ' + new Date(now * 1000).toISOString());
+  }
+  console.log('dia com vigia: consultas', total, '| vigias', vigias);
+  assert.ok(total <= 790 - 40 + 4, 'total ' + total);
+  assert.ok(vigias >= 60, 'vigias feitas: ' + vigias);
+});
+
+test('agenda: só das 07:00 às 18:00 de Brasília (pedido de 04/12/2026), completa a cada 30 min e vigia a cada 5 min', () => {
+  const { isSlot, isVigia } = require('../scripts/agenda.js');
   const brt = (dia, h, m = 0) => Date.UTC(2026, 10, dia, h + 3, m) / 1000; // dia 22/11/2026 = domingo
-  assert.equal(isSlot(brt(22, 18)), false, 'domingo à noite não (Ásia desligada)');
-  assert.equal(isSlot(brt(23, 2, 30)), false, 'madrugada não');
-  assert.equal(isSlot(brt(23, 3, 45)), false);
-  assert.equal(isSlot(brt(23, 4)), true, 'começa 04:00 (abertura de Londres)');
-  assert.equal(isSlot(brt(23, 4, 15)), true, 'abertura de Londres a cada 15 min');
-  assert.equal(isSlot(brt(23, 7, 45)), true);
-  assert.equal(isSlot(brt(23, 4, 10)), false);
-  assert.equal(isSlot(brt(23, 8, 15)), false, 'depois das 08:00 só :00 e :30');
+  assert.equal(isSlot(brt(22, 18)), false, 'domingo à noite não');
+  assert.equal(isSlot(brt(23, 4)), false, 'madrugada não');
+  assert.equal(isSlot(brt(23, 6, 30)), false);
+  assert.equal(isVigia(brt(23, 6, 55)), false);
+  assert.equal(isSlot(brt(23, 7)), true, 'começa 07:00');
+  assert.equal(isSlot(brt(23, 7, 15)), false, 'completa só :00 e :30');
+  assert.equal(isVigia(brt(23, 7, 5)), true, 'vigia a cada 5 min');
+  assert.equal(isVigia(brt(23, 7, 15)), true);
+  assert.equal(isVigia(brt(23, 7, 30)), false, ':30 é completa');
+  assert.equal(isVigia(brt(23, 7, 7)), false);
   assert.equal(isSlot(brt(27, 17, 30)), true, 'sexta 17:30');
-  assert.equal(isSlot(brt(27, 17, 45)), false);
+  assert.equal(isVigia(brt(27, 17, 55)), true, 'vigia até 17:55');
+  assert.equal(isSlot(brt(27, 18)), false, '18:00 já não');
+  assert.equal(isVigia(brt(27, 18, 5)), false);
   assert.equal(isSlot(brt(28, 12)), false, 'sábado não');
-  let n = 0; for (let t = brt(22, 0); t < brt(29, 0); t += 900) n += isSlot(t); // semana inteira
-  assert.equal(n, 5 * 36, '36 varreduras por dia útil (16 + 20)');
+  let n = 0, v = 0; for (let t = brt(22, 0); t < brt(29, 0); t += 300) { n += isSlot(t); v += isVigia(t); } // semana inteira
+  assert.equal(n, 5 * 22, '22 varreduras completas por dia útil');
+  assert.equal(v, 5 * 22 * 5, '5 vigias entre uma completa e outra');
+});
+
+test('agenda: a vigia nunca come a cota das varreduras completas que faltam', () => {
+  const { deveVarrer, cabeVigia, custoRestante, COTA } = require('../scripts/agenda.js');
+  const t = Date.UTC(2026, 10, 23, 13, 5) / 1000; // 10:05 Brasília, vigia
+  assert.equal(deveVarrer(t + 90, t - 300, t - 300, 2, 100), true);
+  const limite = COTA - 40 - custoRestante(t + 90) - 2 * 2;
+  assert.equal(cabeVigia(t + 90, limite, 2), true);
+  assert.equal(cabeVigia(t + 90, limite + 1, 2), false);
+  assert.equal(deveVarrer(t + 90, t - 300, t - 300, 2, limite + 1), false, 'sem cota: pula a vigia');
+  assert.equal(deveVarrer(Date.UTC(2026, 10, 23, 13, 0, 90) / 1000, t - 1800, t - 1800, 0, 780), true, 'a completa roda sempre');
 });
 
 test('agenda: a corrente varre cada horário uma vez e nunca para', () => {
   const { deveVarrer, espera, isSlot, isVigia } = require('../scripts/agenda.js');
   const brt = (dia, h, m = 0) => Date.UTC(2026, 10, dia, h + 3, m) / 1000;
-  // vigia do PICO: :15/:45 das 08:15 às 17:45 de Brasília, só com ativo perto e uma vez por horário
-  assert.equal(isVigia(brt(23, 8, 15)), true); assert.equal(isVigia(brt(23, 7, 45)), false, 'antes das 08:00 já é a cada 15 min'); assert.equal(isVigia(brt(23, 9, 0)), false);
+  // vigia do SCALPING/PICO: a cada 5 min das 07:05 às 17:55 de Brasília, só com ativo perto e uma vez por horário
+  assert.equal(isVigia(brt(23, 8, 15)), true); assert.equal(isVigia(brt(23, 9, 0)), false);
   assert.equal(deveVarrer(brt(23, 8, 16), brt(23, 8, 1), brt(23, 8, 1), 2), true);
   assert.equal(deveVarrer(brt(23, 8, 16), brt(23, 8, 1), brt(23, 8, 1), 0), false, 'ninguém perto');
-  assert.equal(deveVarrer(brt(23, 8, 20), brt(23, 8, 1), brt(23, 8, 17), 2), false, 'vigia já feita');
+  assert.equal(deveVarrer(brt(23, 8, 19), brt(23, 8, 1), brt(23, 8, 17), 2), false, 'vigia já feita');
+  assert.equal(deveVarrer(brt(23, 8, 21), brt(23, 8, 1), brt(23, 8, 17), 2), true, 'a próxima vela M5');
   assert.equal(deveVarrer(brt(23, 8, 1), brt(23, 7, 47)), true);
-  assert.equal(deveVarrer(brt(23, 8, 10), brt(23, 8, 2)), false, 'já varrido');
+  assert.equal(deveVarrer(brt(23, 8, 4), brt(23, 8, 2)), false, 'já varrido');
   assert.equal(deveVarrer(brt(23, 3), 0), false, 'fora do horário');
-  // simula a corrente por 2 semanas: cada rodada espera e dispara a próxima (com até 60 s de fila no GitHub)
+  // simula a corrente por 2 semanas, sem ativo perto: cada rodada espera e dispara a próxima (com até 60 s de fila no GitHub)
   let t = brt(22, 12, 7), ultima = 0, varridos = new Set(), rodadas = 0;
   const fim = brt(22, 0) + 14 * 86400;
   while (t < fim) {
-    if (deveVarrer(t, ultima)) { varridos.add(Math.floor(t / 900) * 900); ultima = t + 200; t += 200; }
-    const s = espera(t);
+    if (deveVarrer(t, ultima)) { varridos.add(Math.floor(t / 300) * 300); ultima = t + 200; t += 200; }
+    const s = espera(t, 0);
     assert.ok(s > 0 && s <= 5.5 * 3600, 'espera dentro do limite do job: ' + s);
     t += s + 45; rodadas++;
   }
   let esperado = 0;
-  for (let s = brt(22, 12, 30); s < fim - 900; s += 900) if (isSlot(s)) { esperado++; assert.ok(varridos.has(s), 'faltou ' + new Date(s * 1000).toISOString()); }
+  for (let s = brt(22, 12, 30); s < fim - 900; s += 1800) if (isSlot(s)) { esperado++; assert.ok(varridos.has(s), 'faltou ' + new Date(s * 1000).toISOString()); }
   assert.equal(varridos.size, esperado, 'nenhuma varredura extra');
-  let vig = 0; for (let s = brt(22, 12, 30); s < fim - 900; s += 900) if (isVigia(s)) vig++;
-  assert.ok(rodadas < esperado + vig + 60, 'rodadas: ' + rodadas);
+  assert.ok(rodadas < esperado + 60, 'sem ninguém perto, a corrente pula as vigias: ' + rodadas);
+  // com ativo perto: a próxima rodada é a próxima vela M5
+  assert.equal(espera(brt(23, 8, 1) + 30, 2), 5 * 60);
+  assert.equal(espera(brt(23, 8, 1) + 30, 0), 30 * 60);
+  assert.ok(isSlot(brt(23, 8, 30)));
 });
 
 test('missing: todo setup que não é ENTRADA diz o que falta; ENTRADA não tem pendência', () => {

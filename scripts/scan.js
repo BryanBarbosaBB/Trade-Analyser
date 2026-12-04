@@ -1,4 +1,4 @@
-/* Varredura automática (GitHub Actions, dias úteis das 04:00 às 17:30 de Brasília; horários em agenda.js).
+/* Varredura automática (GitHub Actions, dias úteis das 07:00 às 18:00 de Brasília; horários em agenda.js).
    Uso: TD_KEY=... NTFY_TOPIC=... node scripts/scan.js <pasta-de-dados> [ATIVO]
    Com ATIVO (botão "Atualizar" no detalhe do ativo no site): só esse ativo; os outros ficam com o resultado anterior.
 
@@ -7,8 +7,8 @@
      scan.json          resumo de todos os ativos, histórico de sinais e controle de alertas
      velas/<ATIVO>.json velas M15/H1/D1 usadas na análise (o site refaz a análise com elas e mostra o gráfico)
    Para cada ENTRADA nova, manda notificação no celular (ntfy).
-   Madrugada (antes das 08:00 de Brasília) é silenciosa: a ENTRADA fica guardada e, na primeira varredura das 08:00, avisa só se
-   o preço ainda não tocou o stop nem o TP1 (scripts/lab14b.js: entrando às 08:00 assim, +0,19R treino / +0,68R teste). */
+   Madrugada (antes das 07:00 de Brasília) é silenciosa: desde 04/12/2026 a agenda nem varre nesse horário. Se uma varredura manual
+   achar ENTRADA, ela fica guardada e a primeira das 07:00 avisa só se o preço ainda não tocou o stop nem o TP1 (scripts/lab14b.js). */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -78,8 +78,8 @@ async function telegram(fetchFn, tg, text, silencioso = false) {
 
 const horaBR = (t) => new Date(t * 1000).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 /* Chave do controle de avisos: ATIVO|setup|direção (ENTRADA) ou P|ATIVO|setup|direção (POSSÍVEL ENTRADA). */
-/* Madrugada: antes das 08:00 de Brasília (11:00 UTC) nada é avisado (o usuário acorda às 08:00). */
-const madrugada = (t) => new Date(t * 1000).getUTCHours() < 11;
+/* Madrugada: antes das 07:00 de Brasília (10:00 UTC) nada é avisado (pedido do usuário, 04/12/2026). */
+const madrugada = (t) => new Date(t * 1000).getUTCHours() < 10;
 const PENDENTE_MAX = 8 * 3600; // ENTRADA da madrugada guardada por no máximo 8 h
 const POSS_PAUSA = 2 * 3600; // POSSÍVEL ENTRADA do mesmo ativo/setup/direção: no máximo um aviso a cada 2 h (o gatilho pisca)
 const assetOfKey = (k) => (k.startsWith('P|') ? k.split('|')[1] : k.split('|')[0]);
@@ -215,7 +215,7 @@ async function runScan({ dir, key, topic, tg, fetchFn = fetch, now = Math.floor(
   const prev = readJson(path.join(dir, 'scan.json'), {});
   const settings = structuredClone(MA.DEFAULT_SETTINGS);
   const assets = scanOrder(MA.DEFAULT_ASSETS.filter((a) => a.enabled), prev.assets);
-  // so: um ativo (botão Atualizar) ou lista (varredura extra dos ativos perto do PICO, às :15/:45)
+  // so: um ativo (botão Atualizar) ou lista (vigia dos ativos perto do SCALPING/PICO, a cada 5 min)
   const lista = so ? (Array.isArray(so) ? so : [so]) : null;
   for (const n of lista || []) if (!assets.some((a) => a.name === n)) throw new Error('ativo desconhecido: ' + n);
   const out = {
@@ -285,7 +285,7 @@ async function runScan({ dir, key, topic, tg, fetchFn = fetch, now = Math.floor(
       data.M15 = await velasDe(asset, 'M15', true);
       data.H1 = await velasDe(asset, 'H1', true);
       data.D1 = await velasDe(asset, 'D1', true);
-      // SCALPING (js/scalp.js): o M5 só dos ativos com tendência firme no H1, das 04:00 às 17:59 de Brasília (poupa consultas)
+      // SCALPING (js/scalp.js): o M5 só dos ativos com tendência firme no H1 (poupa consultas)
       if (MA.scalp && MA.scalp.tendencia(data.H1, now)) {
         try { data.M5 = await velasDe(asset, 'M5', true); } catch (e) { log(asset.name, 'M5:', e.message); }
       }
@@ -409,7 +409,7 @@ async function runScan({ dir, key, topic, tg, fetchFn = fetch, now = Math.floor(
   for (const k of Object.keys(out.alerted)) if (analyzed.has(assetOfKey(k)) && !active.has(k)) delete out.alerted[k];
   for (const k in prev.ultimoP || {}) if (!out.ultimoP[k] && now - prev.ultimoP[k] < POSS_PAUSA) out.ultimoP[k] = prev.ultimoP[k];
   const ligados = new Set(assets.map((a) => a.name));
-  // ativos perto do PICO ou do SCALPING (na zona ou a até 1,5 ATR do M5 do nível): a agenda varre só eles às :15/:45
+  // ativos perto do PICO ou do SCALPING (na zona ou a até 1,5 ATR do M5 do nível): a agenda varre só eles a cada 5 min
   // (scripts/agenda.js). No máximo 3, para caber na reserva de consultas; o PICO vem primeiro, depois quem está na zona.
   const prio = (a) => (a.pico && (a.pico.status === 'PERTO' || a.pico.status === 'PICO') ? 0
     : a.scalp && (a.scalp.status === 'ZONA' || a.scalp.status === 'ENTRAR') ? 1

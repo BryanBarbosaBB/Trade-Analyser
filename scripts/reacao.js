@@ -11,7 +11,7 @@
      stop = preço de antes da notícia (o salto voltar todo), alvo = 1R, sair em até 60 min.
    Preços: câmbio do Yahoo (1 min, grátis, ~1 min de atraso, preço médio), ouro da Twelve Data (o do Yahoo vem 10 min atrasado):
    ~1 consulta por minuto só na janela da notícia. Sem estado salvo: confere no tópico do ntfy se o aviso já saiu.
-   Roda junto com comandos.js, na espera entre varreduras. Só das 08:00 às 17:59 de Brasília (como o aviso de 30 min antes). */
+   Roda junto com comandos.js, na espera entre varreduras. Só das 07:00 às 17:59 de Brasília (como o aviso de 30 min antes). */
 'use strict';
 const fs = require('fs');
 const path = require('path');
