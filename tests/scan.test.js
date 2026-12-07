@@ -804,3 +804,30 @@ test('SCALPING M5: detector com velas reais do MT5 devolve OLHO/ZONA/ENTRAR coer
   }
   assert.ok(vistos.OLHO && vistos.ZONA && vistos.ENTRAR, JSON.stringify(vistos));
 });
+
+test('ZONA H1: aviso "fique de olho" sem COMPRAR/VENDER, um por nível; PERTO entra na vigia depois do SCALPING', async () => {
+  const dir = tmp(), log = { td: [], ntfy: [] }, real = MA.zonah1.detect, realSc = MA.scalp.detect;
+  let z = null;
+  MA.zonah1.detect = (asset) => (asset.name === 'EURUSD' ? z : null);
+  MA.scalp.detect = () => null;
+  try {
+    const run = (now) => runScan({ dir, key: 'k', topic: 't', fetchFn: fakeFetch(log, now), now, throttle: noThrottle, log: quiet });
+    const avisos = () => log.ntfy.filter((n) => /^ZONA H1/.test(n.title));
+    z = { status: 'PERTO', lado: 'topo', nivel: 1.105, nivelT: NOW - 7200, falta: 0.0004, faltaATR: 0.4, texto: 'perto do topo do H1 em 1.105 (seg 10:00). Fique de olho: pode virar para baixo ou romper para cima' };
+    const a = await run(NOW);
+    assert.equal(avisos().length, 0, 'perto não avisa');
+    assert.deepEqual(a.perto, ['EURUSD'], 'perto: vigia');
+    z = { ...z, status: 'NA ZONA', texto: 'chegou no topo do H1 em 1.105 (seg 10:00). Fique de olho: pode virar para baixo ou romper para cima' };
+    await run(NOW + 300);
+    assert.equal(avisos().length, 1);
+    assert.match(avisos()[0].title, /^ZONA H1: EURUSD no topo do H1 \(1\.10500\)/);
+    assert.match(avisos()[0].message, /Não é sinal de COMPRAR\/VENDER/);
+    assert.equal(avisos()[0].priority, 3);
+    await run(NOW + 600);
+    assert.equal(avisos().length, 1, 'o mesmo nível não repete');
+    z = { ...z, lado: 'fundo', nivel: 1.095, nivelT: NOW - 3600 };
+    const b = await run(NOW + 900);
+    assert.equal(avisos().length, 2, 'outro nível avisa');
+    assert.ok(!b.history.some((h) => /ZONA/.test(h.setup || '')), 'não vai ao histórico de operações');
+  } finally { MA.zonah1.detect = real; MA.scalp.detect = realSc; }
+});

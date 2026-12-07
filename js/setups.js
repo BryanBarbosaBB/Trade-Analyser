@@ -293,6 +293,7 @@
     const r = analyzeFromTF(asset, tf, data, settings, nowSec);
     r.pico = MA.pico ? MA.pico.detect(asset, data, nowSec) : null; // setup PICO (js/pico.js, scalping, não validado)
     r.scalp = MA.scalp ? MA.scalp.detect(asset, data, nowSec) : null; // SCALPING na zona (js/scalp.js, não validado)
+    r.zona = MA.zonah1 ? MA.zonah1.detect(asset, data, nowSec, settings.zonaDesde) : null; // ZONA H1: fique de olho (js/zonah1.js)
     return r;
   }
 
@@ -359,6 +360,7 @@
       } : null,
       pico: r.pico && r.pico.status ? r.pico : null,
       scalp: r.scalp && r.scalp.status ? r.scalp : null,
+      zona: r.zona || null,
     };
   }
 

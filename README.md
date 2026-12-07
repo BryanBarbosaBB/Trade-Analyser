@@ -109,6 +109,13 @@ Leitura: no período longo, a regra nos 12 ativos fica no zero a zero. O resulta
 
 Leitura: nenhuma alternativa deu lucro no treino e no teste ao mesmo tempo. A varredura de 30 min perde 29% dos episódios de ENTRADA, mas os sinais de :15/:45 não foram melhores. A regra ficou como estava.
 
+### ZONA H1 (07/12/2026, `js/zonah1.js`, pedido do usuário)
+Aviso de **"fique de olho"** quando o preço chega num topo ou fundo do H1 (pivô de 3 velas de cada lado, dos últimos 5 dias, ainda não rompido), com ou sem tendência. Não diz COMPRAR nem VENDER.
+- **NA ZONA:** uma vela M15 chegou a ≤ 0,15 ATR do H1 do nível, sem fechar além dele mais que 0,3 ATR. Vai ao celular uma vez por nível, com prioridade 3 (mais discreta que a ENTRADA).
+- **PERTO:** o preço está a ≤ 0,5 ATR do H1 do nível. Só aparece no site, e o ativo entra na vigia de 5 min (depois dos de SCALPING/PICO).
+- **`scripts/lab25.js`** (12 ativos, 3,5 anos): operar a virada nesses níveis, ou na zona 50–61,8% de Fibonacci do último movimento do H1, a favor, contra ou sem filtro de tendência, com alvo de 1 a 3R. Resultado: 0 de 18 variantes positivas; −0,13 a −0,26R por operação com spread, ~0 sem spread.
+- Frequência no histórico: ~9 avisos por dia útil nos 7 ativos.
+
 ### Notícias (calendário econômico, 30/11/2026, `js/news.js`)
 A varredura baixa o calendário semanal grátis do Forex Factory (no máximo a cada 3 h) e guarda as notícias de impacto alto e médio em `scan.json → calendario`.
 - **Trava:** notícia de impacto **alto** de uma moeda do ativo, de 30 min antes até 30 min depois, impede ENTRADA e POSSÍVEL ENTRADA. O motivo aparece em "Falta". Ouro, NAS100 e US30 seguem o USD.
@@ -299,6 +306,6 @@ Leitura: nenhuma variante de POSSÍVEL ENTRADA (por score, por trava, por caminh
 
 ## Testes
 ```
-node --test tests/*.test.js   # motor, varredura, notícias e modo notícia (70 testes)
+node --test tests/*.test.js   # motor, varredura, notícias, modo notícia e zona H1 (76 testes)
 node scripts/smoke.js SUA_CHAVE XAUUSD  # análise com dados reais no terminal
 ```

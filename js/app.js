@@ -275,7 +275,7 @@
       return '<div class="row" data-asset="' + esc(r.name) + '">' +
         '<div class="c-name"><div class="name">' + esc(r.name) + '</div><div class="price">' + fmt(r.price, r.digits) + (r.proxy ? ' <small title="' + esc(proxyInfo(r.name)) + '">' + (fatorDe(r.name) ? 'estimado' : esc(r.td)) + '</small>' : '') + '</div></div>' +
         '<div class="c-arrows arrows">' + ['D1', 'H4', 'H1', 'M15'].map((k) => arrow(r.bias[k])).join('') + '</div>' +
-        '<div class="c-setup setup-txt">' + setup + picoLinha(r.pico, r.digits) + scalpLinha(r.scalp, r.digits) + (r.news ? '<small class="' + (r.news.block ? 'err' : 'warn-txt') + '">📰 ' + (r.news.block ? 'Notícia forte agora (sem ENTRADA): ' : 'Próxima notícia forte: ') + esc(r.news.texto) + '</small>' : '') +
+        '<div class="c-setup setup-txt">' + setup + picoLinha(r.pico, r.digits) + scalpLinha(r.scalp, r.digits) + zonaLinha(r.zona, r.digits) + (r.news ? '<small class="' + (r.news.block ? 'err' : 'warn-txt') + '">📰 ' + (r.news.block ? 'Notícia forte agora (sem ENTRADA): ' : 'Próxima notícia forte: ') + esc(r.news.texto) + '</small>' : '') +
           (e ? '<small class="err">' + esc(e) + '</small>' : '') + '</div>' +
         '<div class="c-score score">' + r.score + '<span class="bar"><i style="width:' + r.score + '%"></i></span></div>' +
         '<div class="c-status">' + badge(r.status) + scalpBadge(r.scalp) + '</div>' +
@@ -437,6 +437,17 @@
       : '<p class="muted">Nenhuma notícia de impacto alto ou médio.</p>');
   }
 
+  /* ZONA H1 (js/zonah1.js): preço chegando num topo/fundo do H1. Só "fique de olho" (lab25: ~0 antes do spread). */
+  const ZONA_TXT = 'não diz comprar nem vender: no histórico, operar a virada nesses níveis deu ~0 antes do spread (lab25)';
+  function zonaLinha(z, digits) {
+    if (!z || !z.status) return '';
+    return '<small class="pico-perto" title="' + esc(ZONA_TXT) + '">📍 <b>ZONA H1</b>: ' + (z.status === 'NA ZONA' ? 'chegou no ' : 'perto do ') + z.lado + ' do H1 <b>' + fmt(z.nivel, digits) + '</b>' + (z.status === 'PERTO' ? ' (falta ' + fmt(z.falta, digits) + ')' : '') + '</small>';
+  }
+  function zonaHtml(z, d) {
+    if (!z || !z.status) return '';
+    return '<div class="pico-box"><h3>📍 ZONA H1 — ' + esc(z.lado) + ' <span class="muted">' + (z.status === 'NA ZONA' ? 'chegou' : 'perto') + '</span></h3><p>' + esc(z.texto[0].toUpperCase() + z.texto.slice(1)) + '.</p><p class="muted">' + ZONA_TXT + '.</p></div>';
+  }
+
   /* SCALPING (js/scalp.js): tendência de venda -> se subir até o topo anterior, esperar a leve reversão e vender. NÃO validado. */
   const SCALP_TXT = 'não validado: no histórico perdeu ~0,2R por operação com o spread (lab22)';
   function scalpBadge(sc) {
@@ -500,7 +511,7 @@
 
     if (b) {
       const p = b.plan, pips = (x) => fmt(Math.abs(x - p.entry) / asset.pip, 1);
-      $('c-setup').innerHTML = picoHtml(r.pico, d) + scalpHtml(r.scalp, d) + '<h2>' + esc(b.name) + ' — <span class="' + (b.dir === 'compra' ? 'up' : 'down') + '">' + b.dir + '</span> ' + badge(b.status) + '</h2>' +
+      $('c-setup').innerHTML = picoHtml(r.pico, d) + scalpHtml(r.scalp, d) + zonaHtml(r.zona, d) + '<h2>' + esc(b.name) + ' — <span class="' + (b.dir === 'compra' ? 'up' : 'down') + '">' + b.dir + '</span> ' + badge(b.status) + '</h2>' +
         '<p class="muted">' + (b.triggered ? 'Gatilho confirmado.' : 'Sem gatilho: não é sinal.') + '</p>' +
         (b.missing.length ? '<div class="missing">' + (b.status === 'POSSÍVEL ENTRADA'
           ? '<b class="possible">POSSÍVEL ENTRADA</b> · preço atual ' + fmt(r.price, d) + '<br><small>Gatilho com D1 e H4 a favor, mas ' + POSSIVEL_TXT + '. A decisão é sua.</small><br><b>Por que não é ENTRADA:</b>'
@@ -522,7 +533,7 @@
         newsHtml(r) +
         (r.candidates.length > 1 ? '<h3>Outros setups</h3><ul class="tight">' + r.candidates.slice(1).map((c) => '<li>' + esc(c.name) + ' — ' + c.dir + ' · score ' + c.score + ' · ' + c.status + '</li>').join('') + '</ul>' : '');
     } else {
-      $('c-setup').innerHTML = picoHtml(r.pico, d) + scalpHtml(r.scalp, d) + '<h2>Sem setup</h2><p class="muted">Nenhuma área de pullback ou rompimento relevante perto do preço. Use a calculadora abaixo se tiver uma entrada própria.</p>';
+      $('c-setup').innerHTML = picoHtml(r.pico, d) + scalpHtml(r.scalp, d) + zonaHtml(r.zona, d) + '<h2>Sem setup</h2><p class="muted">Nenhuma área de pullback ou rompimento relevante perto do preço. Use a calculadora abaixo se tiver uma entrada própria.</p>';
     }
 
     $('c-trend').innerHTML = '<h2>Tendência e níveis</h2><table><tr><th>TF</th><th>Viés</th><th>Estrutura</th><th class="num">ADX</th><th class="num">RSI</th></tr>' +

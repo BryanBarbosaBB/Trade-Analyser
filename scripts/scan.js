@@ -14,7 +14,7 @@ const fs = require('fs');
 const path = require('path');
 
 globalThis.localStorage = { getItem: () => null, setItem: () => {} };
-for (const f of ['config', 'indicators', 'data', 'analysis', 'risk', 'news', 'macro', 'pico', 'scalp', 'setups']) require('../js/' + f + '.js');
+for (const f of ['config', 'indicators', 'data', 'analysis', 'risk', 'news', 'macro', 'pico', 'scalp', 'zonah1', 'setups']) require('../js/' + f + '.js');
 const MA = globalThis.MA;
 
 const INTERVAL = { M5: '5min', M15: '15min', H1: '1h', D1: '1day' };
@@ -229,6 +229,7 @@ async function runScan({ dir, key, topic, tg, fetchFn = fetch, now = Math.floor(
     forca: {},
     picoVisto: Object.fromEntries(Object.entries(prev.picoVisto || {}).filter(([, t]) => now - t < 86400)), // PICO já avisado (ponta do pico)
     scalpVisto: Object.fromEntries(Object.entries(prev.scalpVisto || {}).filter(([, t]) => now - t < 86400)), // SCALPING já avisado (ativo|zona)
+    zonaVista: Object.fromEntries(Object.entries(prev.zonaVista || {}).filter(([, t]) => now - t < 6 * 86400)), // ZONA H1 já avisada (ativo|lado|nível)
   };
   settings.dxy = out.dxy;
   out.modo = !lista ? 'completa' : Array.isArray(so) ? 'vigia:' + lista.join(',') : 'ativo:' + so;
@@ -293,6 +294,9 @@ async function runScan({ dir, key, topic, tg, fetchFn = fetch, now = Math.floor(
       data.H4 = MA.data.resample(data.H1, TF_SEC.H4, TF_SEC.H1, now);
       out.forca[asset.name] = settings.forca;
       const conv = MA.data.toIndex(asset, data, (out.fator[asset.name] || {}).k); // NAS100/US30 na escala do índice
+      // ZONA H1: conta as velas M15 que fecharam desde a última análise deste ativo (no máximo 1 h atrás)
+      const antes = (prev.assets || []).find((x) => x.name === asset.name);
+      settings.zonaDesde = Math.max(now - 3600, (antes && antes.scanT) || 0);
       const r = MA.setups.analyzeAsset(conv.asset, conv.data, settings, now);
       const s = summarize(conv.asset, r);
       // velas velhas (ETF fora do pregão, falha na busca): a última M15 fechou há mais de 30 min. Sem aviso: o preço é antigo.
@@ -397,6 +401,19 @@ async function runScan({ dir, key, topic, tg, fetchFn = fetch, now = Math.floor(
         log('  -> SCALPING alerta ' + (sent ? 'enviado' : 'NÃO enviado') + (tg && tg.token ? ' | Telegram ' + (sentTg ? 'enviado' : 'NÃO enviado') : ''));
         if (sent || sentTg || !(topic || (tg && tg.token))) { out.scalpVisto[sk] = now; out.history.unshift(item); }
       }
+      // ZONA H1 (js/zonah1.js, pedido do usuário): "fique de olho", sem COMPRAR/VENDER (lab25: ~0 antes do spread). Um aviso por nível.
+      const zn = s.zona, zk = zn && asset.name + '|' + zn.lado + '|' + zn.nivelT;
+      if (zn && zn.status === 'NA ZONA' && !quieto && !velho && !out.zonaVista[zk]) {
+        const title = 'ZONA H1: ' + asset.name + ' no ' + zn.lado + ' do H1 (' + fx(zn.nivel) + ')';
+        const ctx = s.scalp && s.scalp.status ? 'SCALPING: ' + s.scalp.status + ' (' + s.scalp.dir + ')' : b ? 'Painel: ' + b.status + ' ' + b.dir + ' (score ' + b.score + ')' : null;
+        const msg = [asset.name + ' ' + zn.texto + '.', 'Preço agora ~' + fx(s.price) + (asset.proxy ? ' (estimado pelo ' + asset.td + ')' : '') + '.', ...(ctx ? [ctx + '.'] : []),
+          'Não é sinal de COMPRAR/VENDER: no histórico, operar a virada nesses níveis (ou no Fibonacci 50–61,8%) deu ~0 antes do spread (scripts/lab25.js). Olhe o gráfico e decida.',
+          'Aviso das ' + horaBR(now) + ' (Brasília)'].join('\n');
+        const sent = await notify(fetchFn, topic, title, msg, SITE + '?s=' + now + '#' + asset.name, 3);
+        const sentTg = await telegram(fetchFn, tg, title + '\n' + msg + '\n' + SITE + '#' + asset.name);
+        log('  -> ZONA H1 aviso ' + (sent ? 'enviado' : 'NÃO enviado') + (tg && tg.token ? ' | Telegram ' + (sentTg ? 'enviado' : 'NÃO enviado') : ''));
+        if (sent || sentTg || !(topic || (tg && tg.token))) out.zonaVista[zk] = now;
+      }
     } catch (e) {
       out.errors[asset.name] = e.message;
       log(asset.name.padEnd(7), 'ERRO', e.message);
@@ -409,11 +426,12 @@ async function runScan({ dir, key, topic, tg, fetchFn = fetch, now = Math.floor(
   for (const k of Object.keys(out.alerted)) if (analyzed.has(assetOfKey(k)) && !active.has(k)) delete out.alerted[k];
   for (const k in prev.ultimoP || {}) if (!out.ultimoP[k] && now - prev.ultimoP[k] < POSS_PAUSA) out.ultimoP[k] = prev.ultimoP[k];
   const ligados = new Set(assets.map((a) => a.name));
-  // ativos perto do PICO ou do SCALPING (na zona ou a até 1,5 ATR do M5 do nível): a agenda varre só eles a cada 5 min
+  // ativos perto do PICO, do SCALPING (na zona ou a até 1,5 ATR do M5 do nível) ou de um topo/fundo do H1: a agenda varre só eles a cada 5 min
   // (scripts/agenda.js). No máximo 3, para caber na reserva de consultas; o PICO vem primeiro, depois quem está na zona.
   const prio = (a) => (a.pico && (a.pico.status === 'PERTO' || a.pico.status === 'PICO') ? 0
     : a.scalp && (a.scalp.status === 'ZONA' || a.scalp.status === 'ENTRAR') ? 1
-    : a.scalp && a.scalp.status === 'OLHO' && a.scalp.faltaATR <= 1.5 ? 2 + a.scalp.faltaATR : null);
+    : a.scalp && a.scalp.status === 'OLHO' && a.scalp.faltaATR <= 1.5 ? 2 + a.scalp.faltaATR
+    : a.zona && a.zona.status === 'PERTO' ? 4 + a.zona.faltaATR : null); // ZONA H1 perto: por último (a vigia avisa quando chegar)
   out.perto = out.assets.filter((a) => prio(a) != null).sort((a, b) => prio(a) - prio(b)).slice(0, 3).map((a) => a.name);
   // resultado de cada sinal do histórico (coluna Resultado do site); o que já fechou não muda
   for (const h of out.history) if (m15De[h.asset] && !(h.res && h.res.fim)) { const r = resultado(h, m15De[h.asset], now); if (r) h.res = r; }
