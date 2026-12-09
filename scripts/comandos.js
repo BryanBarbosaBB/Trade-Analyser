@@ -162,5 +162,9 @@ if (require.main === module) {
   const rapido = require('./reacao.js').vigiaRapida({ dir, segundos: +seg || 0, topic: (process.env.NTFY_TOPIC || '').trim(), key: (process.env.TD_KEY || '').trim(),
     tg: { token: (process.env.TELEGRAM_TOKEN || '').trim(), chat: (process.env.TELEGRAM_CHAT || '').trim() } })
     .catch((e) => console.log('Modo notícia rápido:', e.message));
-  Promise.all([escuta({ dir, segundos: +seg || 0, deps }), noticias, reacao, rapido]).then(() => process.exit(0)).catch((e) => { console.error('ERRO:', e.message); process.exit(1); });
+  // e o RESULTADO INSTANTÂNEO do Fed: lê a decisão no site oficial no segundo do anúncio (scripts/resultado.js)
+  const resultado = require('./resultado.js').vigiaResultado({ dir, segundos: +seg || 0, topic: (process.env.NTFY_TOPIC || '').trim(),
+    tg: { token: (process.env.TELEGRAM_TOKEN || '').trim(), chat: (process.env.TELEGRAM_CHAT || '').trim() } })
+    .catch((e) => console.log('Resultado do Fed:', e.message));
+  Promise.all([escuta({ dir, segundos: +seg || 0, deps }), noticias, reacao, rapido, resultado]).then(() => process.exit(0)).catch((e) => { console.error('ERRO:', e.message); process.exit(1); });
 }
