@@ -45,7 +45,7 @@ const pct = (x) => (Math.round(x * 100) / 100).toString().replace('.', ',') + '%
 function mensagemFed(tEv, r, esperado, anterior) {
   const verbo = { lower: 'CORTOU', raise: 'SUBIU', maintain: 'MANTEVE' }[r.acao];
   const faixa = pct(r.de).replace('%', '') + '–' + pct(r.ate);
-  const fato = 'Fed ' + verbo + ' os juros para ' + faixa + ' (esperado ' + (esperado == null ? '?' : pct(esperado)) + (anterior == null ? '' : ', antes ' + pct(anterior)) + ').';
+  const fato = 'Fed ' + verbo + ' os juros ' + (r.acao === 'maintain' ? 'em ' : 'para ') + faixa + ' (esperado ' + (esperado == null ? '?' : pct(esperado)) + (anterior == null ? '' : ', antes ' + pct(anterior)) + ').';
   let title, faca, porque;
   if (esperado == null || Math.abs(r.ate - esperado) < 0.01) {
     title = 'AGUARDE: Fed ' + (esperado == null ? verbo + ' os juros' : 'veio como esperado');
