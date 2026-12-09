@@ -28,7 +28,10 @@ test('notícias: agrupa por horário e moeda, só alto impacto e só moedas dos 
   assert.ok(!usd.afeta.includes('NAS100'), 'NAS100 desligado');
   assert.ok(!usd.afeta.includes('GBPJPY'));
   const m = mensagem(usd, T0 + 3600);
-  assert.equal(m.title, 'Notícia forte em 30 min: USD às 10:30');
+  assert.equal(m.title, 'Notícia forte em 30 min: USD às 10:30 → operar XAUUSD');
+  assert.match(m.message, /MELHOR ATIVO PARA OPERAR: XAUUSD. Na hora da notícia a nuvem olha ele ao vivo a cada 20 s/);
+  const fala = mensagem({ ...usd, titulos: ['Fed Chair Powell Speaks'] }, T0 + 3600);
+  assert.ok(!/operar/.test(fala.title), 'discurso: sem modo rápido');
   assert.equal(m.chave, '10:30 (Brasília) · USD: Non-Farm Employment Change; Unemployment Rate');
   assert.match(m.message, /travadas nesses ativos das 10:00 às 11:00/);
 });
@@ -55,7 +58,7 @@ test('notícias: espera o horário, manda uma vez por notícia e não repete o q
   const run = (segundos) => avisaNoticias({ dir, segundos, topic: 'meu', tg: { token: 'T', chat: '1' }, fetchFn,
     now: () => relogio, sleep: async (ms) => { relogio += ms / 1000; }, log: () => {} });
   const a = await run(5.5 * 3600);
-  assert.deepEqual(a.map((m) => m.title), ['Notícia forte em 15 min: EUR às 09:15', 'Notícia forte em 30 min: USD às 10:30', 'Notícia forte em 30 min: CAD às 10:30']);
+  assert.deepEqual(a.map((m) => m.title), ['Notícia forte em 15 min: EUR às 09:15 → operar EURUSD', 'Notícia forte em 30 min: USD às 10:30 → operar XAUUSD', 'Notícia forte em 30 min: CAD às 10:30 → operar USDCAD']);
   assert.equal(enviados[0].em, T0, 'o atrasado sai na hora');
   assert.equal(enviados[1].em, T0 + 3600, 'o do payroll sai 30 min antes');
   assert.equal(enviados[1].priority, 4); assert.equal(enviados[1].topic, 'meu');
@@ -74,5 +77,5 @@ test('notícias: sem tópico ou sem calendário não faz nada; aviso fora da jan
   const env = [];
   const r = await avisaNoticias({ dir, segundos: 1800, topic: 'x', now: () => T0 + 1, sleep: async () => {}, log: () => {},
     fetchFn: async (url, o) => (url.includes('poll') ? { text: async () => '' } : (env.push(o), { ok: true })) });
-  assert.deepEqual(r.map((m) => m.title.split(': ')[1]), ['EUR às 09:15'], 'payroll (aviso às 10:00) fica para a rodada seguinte');
+  assert.deepEqual(r.map((m) => m.title.split(': ')[1]), ['EUR às 09:15 → operar EURUSD'], 'payroll (aviso às 10:00) fica para a rodada seguinte');
 });

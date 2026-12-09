@@ -106,13 +106,21 @@ test('modo notícia: espera 5 min, olha a cada minuto até sair o sinal, avisa u
 
 /* MODO NOTÍCIA RÁPIDO (09/12/2026, FOMC): só XAUUSD, preço ao vivo a cada 20 s nos 2 primeiros min e a cada 1 min até o 7º. */
 const FOMC = Date.UTC(2026, 11, 9, 19) / 1000; // 16:00 Brasília
-test('modo rápido: só notícia do USD com número saindo na hora (entrevista fica fora)', () => {
+test('modo rápido: toda notícia forte com número saindo na hora, no melhor ativo da moeda (entrevista fica fora)', () => {
   const ev = [[FOMC, 'USD', 'H', 'Federal Funds Rate'], [FOMC, 'USD', 'H', 'FOMC Statement'], [FOMC + 1800, 'USD', 'H', 'FOMC Press Conference'],
     [FOMC - 3600, 'CAD', 'H', 'BOC'], [FOMC - 1800, 'USD', 'M', 'Médio']];
   const g = R.rapidas(ev);
-  assert.equal(g.length, 1);
-  assert.equal(g[0].t, FOMC);
-  assert.equal(g[0].titulos.length, 2);
+  assert.equal(g.length, 2);
+  assert.equal(g[0].ativo.name, 'USDCAD', 'BOC -> USDCAD');
+  assert.equal(g[1].t, FOMC);
+  assert.equal(g[1].ativo.name, 'XAUUSD', 'USD -> XAUUSD');
+  assert.equal(g[1].titulos.length, 2);
+  // USD e CAD no mesmo horário: fica com o USD
+  assert.equal(R.rapidas([[FOMC, 'CAD', 'H', 'Emprego'], [FOMC, 'USD', 'H', 'Payroll']])[0].ativo.name, 'XAUUSD');
+  // CAD: stop em pips
+  const cad = g[0], s = R.decideOuro({ ref: 1.3800, atr: 0.0004 }, 1.3770, cad.ativo), m = R.mensagemOuro(cad, s, 20);
+  assert.equal(m.title, 'NOTÍCIA: VENDER USDCAD (20 s depois)');
+  assert.match(m.message, /VENDER USDCAD ~1.37700 | SL 1.38000 (30 pips) | alvo 1R 1.37400/);
 });
 
 function simulaOuro(passo) { // passo(seg depois da notícia) -> preço ao vivo

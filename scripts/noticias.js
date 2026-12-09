@@ -15,6 +15,19 @@ const MA = globalThis.MA;
 const ANTES = 30 * 60;      // avisa 30 min antes
 const ATRASO_MAX = 40 * 60; // horário de aviso perdido há até 40 min ainda manda (se a notícia não saiu)
 const horarioAviso = (t) => { const h = new Date(t * 1000).getUTCHours(); return h >= 10 && h < 21; }; // 07:00–17:59 Brasília
+/* Melhor ativo para operar cada moeda na hora da notícia (o que mais anda com ela; MODO NOTÍCIA RÁPIDO de scripts/reacao.js).
+   A ordem é a prioridade quando duas moedas saem no mesmo horário. pip: o stop vai em pips (sem pip: em dólares). */
+const ATIVO_NOTICIA = {
+  USD: { name: 'XAUUSD', td: 'XAU/USD', digits: 2 },
+  EUR: { name: 'EURUSD', td: 'EUR/USD', digits: 5, pip: 0.0001 },
+  GBP: { name: 'GBPUSD', td: 'GBP/USD', digits: 5, pip: 0.0001 },
+  JPY: { name: 'USDJPY', td: 'USD/JPY', digits: 3, pip: 0.01 },
+  CAD: { name: 'USDCAD', td: 'USD/CAD', digits: 5, pip: 0.0001 },
+  AUD: { name: 'AUDUSD', td: 'AUD/USD', digits: 5, pip: 0.0001 },
+  NZD: { name: 'NZDUSD', td: 'NZD/USD', digits: 5, pip: 0.0001 },
+  CHF: { name: 'USDCHF', td: 'USD/CHF', digits: 5, pip: 0.0001 },
+};
+const FALA_NOTICIA = /Press Conference|Speaks|Speech|Testifies|Testimony/i;
 const SITE = process.env.SITE_URL || 'https://bryanbarbosabb.github.io/Trade-Analyser/';
 const sleepReal = (ms) => new Promise((r) => setTimeout(r, ms));
 const hora = (t) => new Date(t * 1000).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' });
@@ -38,14 +51,16 @@ function pendentes(eventos, assets, ini, fim) {
 function mensagem(g, now) {
   const min = Math.max(0, Math.round((g.t - now) / 60));
   const chave = hora(g.t) + ' (Brasília) · ' + g.moeda + ': ' + g.titulos.join('; ');
+  const rapido = ATIVO_NOTICIA[g.moeda] && g.titulos.some((x) => !FALA_NOTICIA.test(x)) && horarioAviso(g.t);
   return {
     chave,
-    title: 'Notícia forte em ' + min + ' min: ' + g.moeda + ' às ' + hora(g.t),
+    title: 'Notícia forte em ' + min + ' min: ' + g.moeda + ' às ' + hora(g.t) + (rapido ? ' → operar ' + ATIVO_NOTICIA[g.moeda].name : ''),
     message: [chave, 'Ativos afetados: ' + g.afeta.join(', '),
       'ENTRADA e POSSÍVEL ENTRADA ficam travadas nesses ativos das ' + hora(g.t - 1800) + ' às ' + hora(g.t + 1800) + '.',
       'Se tiver operação aberta neles, o preço pode saltar e bater o stop.',
-      (g.moeda === 'USD' ? 'Na hora da notícia, a nuvem olha o XAUUSD ao vivo a cada 20 s (2 primeiros min) e a cada 1 min até o 7º; depois, ' : 'Depois da notícia, ') +
-        'olha os pares a cada 1 min (dos 5 aos 15 min) e avisa COMPRAR/VENDER se a moeda disparar (não validado).'].join('\n'),
+      ...(rapido
+        ? ['MELHOR ATIVO PARA OPERAR: ' + ATIVO_NOTICIA[g.moeda].name + '. Na hora da notícia a nuvem olha ele ao vivo a cada 20 s (2 primeiros min) e a cada 1 min até o 7º, e avisa COMPRAR/VENDER se disparar (não validado).']
+        : ['É fala/entrevista (sem número na hora): sem modo rápido. Depois, a nuvem olha os pares a cada 1 min (dos 5 aos 15 min).'])].join('\n'),
   };
 }
 
@@ -100,4 +115,4 @@ async function avisaNoticias({ dir, segundos, topic, tg, fetchFn = fetch, now = 
   return enviados;
 }
 
-module.exports = { pendentes, mensagem, avisaNoticias, horarioAviso, ANTES };
+module.exports = { pendentes, mensagem, avisaNoticias, horarioAviso, ANTES, ATIVO_NOTICIA };

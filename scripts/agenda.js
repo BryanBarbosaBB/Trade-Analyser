@@ -11,7 +11,7 @@
    Uso no workflow:
      node scripts/agenda.js deve-varrer <pasta-dados>   -> "varrer=true|false"
      node scripts/agenda.js espera [<pasta-dados>]      -> segundos até a próxima rodada (sem ativo perto, pula as vigias;
-                                                          na notícia forte do USD, segura a vez até 7 min depois dela) */
+                                                          na notícia forte, segura a vez até 7 min depois dela) */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -81,11 +81,13 @@ if (require.main === module) {
   let s = {};
   try { s = JSON.parse(fs.readFileSync(path.join(dir || 'dados', 'scan.json'), 'utf8')); } catch (e) { /* sem dados: varre */ }
   const perto = (s.perto || []).length, hoje = new Date(now * 1000).toISOString().slice(0, 10);
-  const gasto = s.uso && s.uso.dia === hoje ? s.uso.n : custoPassado(now);
+  const R = require('./reacao.js'), rap = R.rapidas(s.calendario && s.calendario.eventos);
+  // o MODO NOTÍCIA RÁPIDO gasta ~13 consultas por notícia do dia, fora do contador da varredura: reserva todas
+  const gasto = (s.uso && s.uso.dia === hoje ? s.uso.n : custoPassado(now)) + R.CUSTO_RAPIDO * rap.filter((g) => new Date(g.t * 1000).toISOString().slice(0, 10) === hoje).length;
   if (cmd === 'deve-varrer') {
     console.log('varrer=' + deveVarrer(now, s.tCompleta || s.t || 0, s.t || 0, perto, gasto)); // pedido de um ativo só não conta
   } else if (cmd === 'espera') {
-    const ev = require('./reacao.js').rapidas(s.calendario && s.calendario.eventos).map((g) => g.t);
+    const ev = rap.map((g) => g.t);
     console.log(Math.round(espera(now, !dir ? 1 : perto > 0 && cabeVigia(now, gasto, perto) ? perto : 0, ev)));
   } else {
     console.error('uso: agenda.js deve-varrer <pasta> | espera [<pasta>]');
