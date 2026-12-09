@@ -20,9 +20,11 @@ test('Fed: endereço do dia e leitura da decisão (frações e hífen inseparáv
 
 test('Fed: compara com o esperado e diz o lado do ouro', () => {
   const r = { acao: 'raise', de: 4, ate: 4.25 };
-  assert.match(F.mensagemFed(T, r, 4.25, 4).title, /como esperado$/);
-  assert.match(F.mensagemFed(T, r, 4.5, 4).title, /MAIS BRANDO.*ouro tende a subir/);
-  assert.match(F.mensagemFed(T, r, 4.0, 4).message, /VENDER XAUUSD/);
+  assert.equal(F.mensagemFed(T, r, 4.25, 4).title, 'AGUARDE: Fed veio como esperado');
+  assert.match(F.mensagemFed(T, r, 4.25, 4).message, /^NÃO ENTRE AINDA/);
+  assert.equal(F.mensagemFed(T, r, 4.5, 4).title, 'COMPRAR XAUUSD: Fed mais brando que o esperado');
+  assert.equal(F.mensagemFed(T, r, 4.0, 4).title, 'VENDER XAUUSD: Fed mais duro que o esperado');
+  assert.match(F.mensagemFed(T, r, 4.0, 4).message, /^VENDER XAUUSD agora/);
   assert.equal(F.mensagemFed(T, r, 4.25, 4).chave, 'RESULTADO 16:00 (Brasília): FED SUBIU 4–4,25%');
 });
 
@@ -42,7 +44,7 @@ test('Fed: consulta o site a cada 1 s desde 5 s antes, avisa assim que sai e nã
   assert.equal((await roda()).length, 1);
   assert.equal(avisos.length, 1);
   assert.equal(avisos[0].em, T + 3, 'avisou 3 s depois do anúncio');
-  assert.equal(avisos[0].title, 'FED: SUBIU os juros (4–4,25%), como esperado');
+  assert.equal(avisos[0].title, 'AGUARDE: Fed veio como esperado');
   assert.deepEqual(fed, [-5, -4, -3, -2, -1, 0, 1, 2, 3]);
   relogio = T - 1200; await roda();
   assert.equal(avisos.length, 1, 'não repete');

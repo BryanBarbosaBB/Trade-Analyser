@@ -104,7 +104,7 @@ function grupos(eventos, ini, fim) {
 /* Primeira linha é fixa (usada para não repetir o aviso). */
 function mensagem(g, s) {
   const chave = 'NOTÍCIA ' + hora(g.t) + ' (Brasília): ' + s.moeda + ' ' + s.dir + ' forte';
-  const title = 'NOTÍCIA: ' + s.ops.map((o) => o.acao + ' ' + o.par).join(', ');
+  const title = s.ops.map((o) => o.acao + ' ' + o.par).join(', ') + ': notícia ' + hora(g.t) + ' (' + s.moeda + ' ' + s.dir + ' forte)';
   const linhas = s.ops.map((o) => o.acao + ' ' + o.par + ' ~' + fmt(o.entry, o.digits) + ' | SL ' + fmt(o.sl, o.digits) + ' (' + o.pips + ' pips) | alvo 1R ' + fmt(o.tp, o.digits));
   return {
     chave, title,
@@ -119,7 +119,7 @@ async function jaAvisados(fetchFn, topic) {
   try {
     const res = await fetchFn('https://ntfy.sh/' + encodeURIComponent(topic) + '/json?poll=1&since=3h', { signal: AbortSignal.timeout(15000) });
     const out = new Set();
-    for (const l of (await res.text()).split('\n')) { try { const m = JSON.parse(l); if (m && m.message) out.add(String(m.message).split('\n')[0]); } catch (e) { /* vazia */ } }
+    for (const l of (await res.text()).split('\n')) { try { const m = JSON.parse(l); if (m && m.message) for (const x of String(m.message).split('\n')) out.add(x); } catch (e) { /* vazia */ } }
     return out;
   } catch (e) { return new Set(); }
 }
@@ -250,12 +250,12 @@ function mensagemOuro(g, s, seg) {
   const stop = a.pip ? Math.round(s.dist / a.pip) + ' pips' : '$' + s.dist.toFixed(2);
   const chave = 'NOTÍCIA RÁPIDA ' + hora(g.t) + ' (Brasília): ' + a.name + ' ' + (s.acao === 'COMPRAR' ? 'subiu' : 'caiu') + ' forte';
   return {
-    chave, title: 'NOTÍCIA: ' + s.acao + ' ' + a.name + ' (' + quando + ' depois)',
-    message: [chave,
-      s.acao + ' ' + a.name + ' ~' + fmt(s.entry, d) + ' | SL ' + fmt(s.sl, d) + ' (' + stop + ') | alvo 1R ' + fmt(s.tp, d),
-      a.name + ' andou ' + String(s.forca).replace('.', ',') + ' ATR do M5 em ' + quando + ' depois de: ' + g.titulos.join('; ') + '.',
-      'Stop = preço de antes da notícia. Spread e deslize abrem muito nos primeiros minutos: confira o preço na corretora.',
-      'NÃO VALIDADO: no histórico, entrar a favor do salto perdeu ~0,1–0,2R por operação (scripts/lab23.js).'].join('\n'),
+    chave, title: s.acao + ' ' + a.name + ' AGORA: notícia ' + hora(g.t) + ' (' + quando + ' depois)',
+    message: [s.acao + ' ' + a.name + ' ~' + fmt(s.entry, d) + ' | SL ' + fmt(s.sl, d) + ' (' + stop + ') | alvo ' + fmt(s.tp, d),
+      a.name + ' ' + (s.acao === 'COMPRAR' ? 'subiu' : 'caiu') + ' forte (' + String(s.forca).replace('.', ',') + ' ATR do M5) em ' + quando + ' depois de: ' + g.titulos.join('; ') + '.',
+      'Antes de clicar: linhas verde e vermelha do MT5 juntas (spread normal). Stop = preço de antes da notícia, alvo 1R.',
+      'Não validado (scripts/lab23.js): o primeiro salto às vezes volta.',
+      chave].join('\n'),
   };
 }
 

@@ -43,7 +43,7 @@ test('modo notícia: USD caiu forte em todos os pares -> COMPRAR EURUSD, VENDER 
   assert.equal(op.USDCAD.tp, +(op.USDCAD.entry - (op.USDCAD.sl - op.USDCAD.entry)).toFixed(5), 'alvo 1R');
   assert.equal(op.USDCAD.pips, 75);
   const m = R.mensagem({ t: TEV, titulos: ['USD Non-Farm Employment Change'] }, s);
-  assert.match(m.title, /^NOTÍCIA: .*VENDER USDCAD/);
+  assert.match(m.title, /^COMPRAR EURUSD, .*VENDER USDCAD.*: notícia 10:30 \(USD caiu forte\)$/);
   assert.equal(m.chave, 'NOTÍCIA 10:30 (Brasília): USD caiu forte');
   assert.match(m.message, /NÃO VALIDADO/);
 });
@@ -119,8 +119,8 @@ test('modo rápido: toda notícia forte com número saindo na hora, no melhor at
   assert.equal(R.rapidas([[FOMC, 'CAD', 'H', 'Emprego'], [FOMC, 'USD', 'H', 'Payroll']])[0].ativo.name, 'XAUUSD');
   // CAD: stop em pips
   const cad = g[0], s = R.decideOuro({ ref: 1.3800, atr: 0.0004 }, 1.3770, cad.ativo), m = R.mensagemOuro(cad, s, 20);
-  assert.equal(m.title, 'NOTÍCIA: VENDER USDCAD (20 s depois)');
-  assert.match(m.message, /VENDER USDCAD ~1.37700 | SL 1.38000 (30 pips) | alvo 1R 1.37400/);
+  assert.equal(m.title, 'VENDER USDCAD AGORA: notícia 15:00 (20 s depois)');
+  assert.ok(m.message.startsWith("VENDER USDCAD ~1.37700 | SL 1.38000 (30 pips) | alvo 1.37400"), m.message);
 });
 
 function simulaOuro(passo) { // passo(seg depois da notícia) -> preço ao vivo
@@ -146,8 +146,8 @@ test('modo rápido: ouro dispara 40 s depois -> VENDER/COMPRAR XAUUSD na hora, u
   assert.equal(env.length, 1);
   assert.equal(st.avisos.length, 1);
   assert.equal(st.avisos[0].em, FOMC + 40, 'avisou na olhada dos 40 s');
-  assert.match(st.avisos[0].title, /^NOTÍCIA: VENDER XAUUSD \(40 s depois\)/);
-  assert.match(st.avisos[0].message, /SL 4200\.30 \(\$12\.30\) \| alvo 1R 4175\.70/);
+  assert.match(st.avisos[0].title, /^VENDER XAUUSD AGORA: notícia 16:00 \(40 s depois\)$/);
+  assert.ok(st.avisos[0].message.startsWith("VENDER XAUUSD ~4188.00 | SL 4200.30 ($12.30) | alvo 4175.70"), st.avisos[0].message);
   assert.deepEqual(st.precos, [-5, 20, 40], 'preço de antes e olhadas de 20 em 20 s');
   st.relogio = FOMC + 60; await st.roda(3000);
   assert.equal(st.avisos.length, 1, 'não repete');

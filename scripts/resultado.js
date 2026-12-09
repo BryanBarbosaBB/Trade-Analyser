@@ -39,30 +39,33 @@ function lerFed(html) {
 
 const pct = (x) => (Math.round(x * 100) / 100).toString().replace('.', ',') + '%';
 
-/* Mensagem: decisão, esperado e o que costuma acontecer com o dólar e o ouro. esperado/anterior: teto da faixa (número) ou null. */
+/* Mensagem com a AÇÃO na frente (pedido do usuário: "COMPRAR ou VENDER já de cara", para agir no MT5 pela notificação).
+   esperado/anterior: teto da faixa (número) ou null. Como esperado (ou sem esperado): AGUARDE o aviso de preço do XAUUSD.
+   A chave (usada para não repetir) vai na última linha. */
 function mensagemFed(tEv, r, esperado, anterior) {
   const verbo = { lower: 'CORTOU', raise: 'SUBIU', maintain: 'MANTEVE' }[r.acao];
   const faixa = pct(r.de).replace('%', '') + '–' + pct(r.ate);
-  let leitura, title;
-  if (esperado == null) {
-    leitura = 'Sem o valor esperado para comparar: olhe o preço.';
-    title = 'FED: ' + verbo + ' os juros (' + faixa + ')';
-  } else if (Math.abs(r.ate - esperado) < 0.01) {
-    leitura = 'COMO ESPERADO: a decisão já estava no preço. O mercado vai reagir aos detalhes (projeções e, às 16:30, a entrevista). Espere o aviso de preço do XAUUSD.';
-    title = 'FED: ' + verbo + ' os juros (' + faixa + '), como esperado';
+  const fato = 'Fed ' + verbo + ' os juros para ' + faixa + ' (esperado ' + (esperado == null ? '?' : pct(esperado)) + (anterior == null ? '' : ', antes ' + pct(anterior)) + ').';
+  let title, faca, porque;
+  if (esperado == null || Math.abs(r.ate - esperado) < 0.01) {
+    title = 'AGUARDE: Fed ' + (esperado == null ? verbo + ' os juros' : 'veio como esperado');
+    faca = 'NÃO ENTRE AINDA. Espere o próximo aviso "COMPRAR/VENDER XAUUSD" (o preço decide nos próximos minutos).';
+    porque = esperado == null ? 'Sem o valor esperado para comparar.' : 'A decisão já estava no preço: o mercado vai reagir às projeções e, às 16:30, à entrevista.';
   } else if (r.ate > esperado) {
-    leitura = 'MAIS DURO que o esperado (' + pct(esperado) + '): o dólar tende a SUBIR e o ouro a CAIR -> olhe VENDER XAUUSD.';
-    title = 'FED: ' + verbo + ' os juros (' + faixa + '), MAIS DURO que o esperado -> ouro tende a cair';
+    title = 'VENDER XAUUSD: Fed mais duro que o esperado';
+    faca = 'VENDER XAUUSD agora (dólar tende a subir, ouro a cair).';
+    porque = 'Juros acima do esperado.';
   } else {
-    leitura = 'MAIS BRANDO que o esperado (' + pct(esperado) + '): o dólar tende a CAIR e o ouro a SUBIR -> olhe COMPRAR XAUUSD.';
-    title = 'FED: ' + verbo + ' os juros (' + faixa + '), MAIS BRANDO que o esperado -> ouro tende a subir';
+    title = 'COMPRAR XAUUSD: Fed mais brando que o esperado';
+    faca = 'COMPRAR XAUUSD agora (dólar tende a cair, ouro a subir).';
+    porque = 'Juros abaixo do esperado.';
   }
   const chave = 'RESULTADO ' + hora(tEv) + ' (Brasília): FED ' + verbo + ' ' + faixa;
   return {
     chave, title,
-    message: [chave, 'Esperado: ' + (esperado == null ? '?' : pct(esperado)) + (anterior == null ? '' : ' | Anterior: ' + pct(anterior)) + ' (teto da faixa).',
-      leitura,
-      'Lido direto do site do Fed (federalreserve.gov) no segundo do anúncio. Os robôs reagem antes: confira o spread (linhas verde e vermelha juntas) antes de entrar.'].join('\n'),
+    message: [faca, fato, porque,
+      'Antes de clicar: linhas verde e vermelha do MT5 juntas (spread normal). Os robôs reagem antes do aviso.',
+      chave].join('\n'),
   };
 }
 
@@ -80,7 +83,7 @@ async function jaAvisados(fetchFn, topic) {
   try {
     const res = await fetchFn('https://ntfy.sh/' + encodeURIComponent(topic) + '/json?poll=1&since=3h', { signal: AbortSignal.timeout(15000) });
     const out = new Set();
-    for (const l of (await res.text()).split('\n')) { try { const m = JSON.parse(l); if (m && m.message) out.add(String(m.message).split('\n')[0]); } catch (e) { /* vazia */ } }
+    for (const l of (await res.text()).split('\n')) { try { const m = JSON.parse(l); if (m && m.message) for (const x of String(m.message).split('\n')) out.add(x); } catch (e) { /* vazia */ } }
     return out;
   } catch (e) { return new Set(); }
 }
