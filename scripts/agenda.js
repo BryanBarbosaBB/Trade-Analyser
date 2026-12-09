@@ -10,7 +10,8 @@
 
    Uso no workflow:
      node scripts/agenda.js deve-varrer <pasta-dados>   -> "varrer=true|false"
-     node scripts/agenda.js espera [<pasta-dados>]      -> segundos até a próxima rodada (sem ativo perto, pula as vigias) */
+     node scripts/agenda.js espera [<pasta-dados>]      -> segundos até a próxima rodada (sem ativo perto, pula as vigias;
+                                                          na notícia forte do USD, segura a vez até 7 min depois dela) */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -45,19 +46,25 @@ function cabeVigia(now, gasto, perto) {
 /* Varre se o horário mais recente é de varredura completa e ainda não foi varrido; no horário de vigia, só se há ativo perto
    e sobra cota. gasto = consultas já gastas hoje (scan.json -> uso). */
 function deveVarrer(now, ultima, ultimaQualquer = ultima, perto = 0, gasto = 0) {
-  const s = Math.floor(now / SLOT) * SLOT;
+  const s = Math.floor(now / SLOT) * SLOT, c = Math.floor(now / 1800) * 1800;
   if (isSlot(s)) return !(ultima >= s);
+  if (isSlot(c) && !(ultima >= c)) return true; // a completa ficou para trás (rodada que segurou a vez na notícia): varre já
   return isVigia(s) && perto > 0 && !(ultimaQualquer >= s) && cabeVigia(now, gasto, perto);
 }
 
 /* Segundos até a próxima rodada: o próximo horário + 90 s (as vigias só contam se há ativo perto), ou um "salto" de 5h30 se ele
    estiver longe (noite e fim de semana; a rodada do salto não varre, só espera de novo). */
-function espera(now, perto = 1) {
+function espera(now, perto = 1, noticias = []) {
+  let w = SALTO_MAX;
   for (let s = Math.floor(now / SLOT) * SLOT; s + ATRASO - now <= SALTO_MAX; s += SLOT) {
-    if ((isSlot(s) || (perto > 0 && isVigia(s))) && s + ATRASO - now > 60) return s + ATRASO - now;
+    if ((isSlot(s) || (perto > 0 && isVigia(s))) && s + ATRASO - now > 60) { w = s + ATRASO - now; break; }
   }
-  return SALTO_MAX;
+  // MODO NOTÍCIA RÁPIDO (scripts/reacao.js): se a troca de rodada cairia nos 10 min antes da notícia ou na janela de 7 min dela,
+  // esta rodada segura a vez até a janela acabar (trocar de máquina leva 2–4 min e perderia os primeiros minutos)
+  for (const t of noticias) if (now + w > t - SEGURA_ANTES && now + w < t + JANELA_NOTICIA + 30) w = t + JANELA_NOTICIA + 30 - now;
+  return w;
 }
+const SEGURA_ANTES = 600, JANELA_NOTICIA = 420; // = RAPIDO_FIM de scripts/reacao.js
 
 /* Horários de varredura completa que ainda faltam / já passaram no dia UTC (quando a cota da Twelve Data zera). */
 const slotsDoDia = (now) => { const d0 = Math.floor(now / 86400) * 86400, out = []; for (let s = d0; s < d0 + 86400; s += 1800) if (isSlot(s)) out.push(s); return out; };
@@ -78,7 +85,8 @@ if (require.main === module) {
   if (cmd === 'deve-varrer') {
     console.log('varrer=' + deveVarrer(now, s.tCompleta || s.t || 0, s.t || 0, perto, gasto)); // pedido de um ativo só não conta
   } else if (cmd === 'espera') {
-    console.log(Math.round(espera(now, !dir ? 1 : perto > 0 && cabeVigia(now, gasto, perto) ? perto : 0)));
+    const ev = require('./reacao.js').rapidas(s.calendario && s.calendario.eventos).map((g) => g.t);
+    console.log(Math.round(espera(now, !dir ? 1 : perto > 0 && cabeVigia(now, gasto, perto) ? perto : 0, ev)));
   } else {
     console.error('uso: agenda.js deve-varrer <pasta> | espera [<pasta>]');
     process.exit(2);

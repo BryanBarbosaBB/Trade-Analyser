@@ -831,3 +831,13 @@ test('ZONA H1: aviso "fique de olho" sem COMPRAR/VENDER, um por nível; PERTO en
     assert.ok(!b.history.some((h) => /ZONA/.test(h.setup || '')), 'não vai ao histórico de operações');
   } finally { MA.zonah1.detect = real; MA.scalp.detect = realSc; }
 });
+
+test('notícia forte do USD: a rodada segura a vez até 7 min depois dela e a completa atrasada roda em seguida', () => {
+  const { espera, deveVarrer } = require('../scripts/agenda.js');
+  const t = Date.UTC(2026, 11, 9, 19) / 1000; // FOMC 16:00 Brasília
+  for (const m of [-25, -9, -2]) assert.equal(t + m * 60 + espera(t + m * 60, 0, [t]), t + 450, 'de ' + m + ' min: troca às 16:07:30');
+  assert.equal(espera(t - 40 * 60, 0, [t]), 11.5 * 60, 'longe da notícia: normal');
+  assert.equal(espera(t + 60, 0, [t]), 30.5 * 60, 'depois da janela: normal');
+  assert.equal(deveVarrer(t + 8 * 60, t - 1800), true, 'a completa das 16:00 roda às 16:08');
+  assert.equal(deveVarrer(t + 8 * 60, t + 7 * 60), false);
+});

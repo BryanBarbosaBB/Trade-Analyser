@@ -158,5 +158,9 @@ if (require.main === module) {
   const reacao = require('./reacao.js').vigiaReacao({ dir, segundos: +seg || 0, topic: (process.env.NTFY_TOPIC || '').trim(), key: (process.env.TD_KEY || '').trim(),
     tg: { token: (process.env.TELEGRAM_TOKEN || '').trim(), chat: (process.env.TELEGRAM_CHAT || '').trim() } })
     .catch((e) => console.log('Modo notícia:', e.message));
-  Promise.all([escuta({ dir, segundos: +seg || 0, deps }), noticias, reacao]).then(() => process.exit(0)).catch((e) => { console.error('ERRO:', e.message); process.exit(1); });
+  // e o MODO NOTÍCIA RÁPIDO: nas notícias do USD, só o XAUUSD ao vivo a cada 20 s nos 2 primeiros min e a cada 1 min até o 7º
+  const rapido = require('./reacao.js').vigiaRapida({ dir, segundos: +seg || 0, topic: (process.env.NTFY_TOPIC || '').trim(), key: (process.env.TD_KEY || '').trim(),
+    tg: { token: (process.env.TELEGRAM_TOKEN || '').trim(), chat: (process.env.TELEGRAM_CHAT || '').trim() } })
+    .catch((e) => console.log('Modo notícia rápido:', e.message));
+  Promise.all([escuta({ dir, segundos: +seg || 0, deps }), noticias, reacao, rapido]).then(() => process.exit(0)).catch((e) => { console.error('ERRO:', e.message); process.exit(1); });
 }

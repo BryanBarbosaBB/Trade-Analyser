@@ -122,6 +122,7 @@ A varredura baixa o calendário semanal grátis do Forex Factory (no máximo a c
 - **Avisos:** ENTRADA/POSSÍVEL ENTRADA com notícia forte da moeda nas próximas 4 h trazem "Atenção: notícia forte …".
 - **Aviso 30 min antes** (`scripts/noticias.js`): cada notícia de impacto alto das moedas dos ativos gera um aviso no celular 30 min antes, com os ativos afetados. Roda na espera entre varreduras, só das 08:00 às 18:00 de Brasília, e confere no próprio tópico do ntfy para não repetir.
 - **MODO NOTÍCIA** (`scripts/reacao.js`, 04/12/2026, pedido do usuário, **não validado**): dos 5 aos 15 min depois de cada notícia forte (08:00–17:59 de Brasília), a nuvem olha os preços a cada 1 min (câmbio do Yahoo, ouro da Twelve Data). Se a moeda da notícia andou ≥ 2 ATR do M5 em média, junto em ≥ 75% dos pares (EURUSD, GBPUSD, AUDUSD, USDJPY, USDCAD, XAUUSD), manda um aviso "NOTÍCIA: VENDER USDCAD, COMPRAR EURUSD…" com entrada, stop no preço de antes da notícia, alvo 1R e saída em até 60 min. `scripts/lab23.js`: 331 anúncios das 08:30 de NY, nenhuma das 48 variantes ganhou no treino e no teste (−0,02R a −0,6R por operação; o salto costuma voltar).
+- **MODO NOTÍCIA RÁPIDO** (`vigiaRapida` em `scripts/reacao.js`, 09/12/2026, pedido do usuário para o FOMC, **não validado**): nas notícias fortes do USD com número saindo na hora (entrevistas e discursos ficam fora), foca só no XAUUSD e olha o preço ao vivo (Twelve Data `/price`) a cada 20 s nos 2 primeiros minutos e a cada 1 min até o 7º. Se o ouro andou ≥ 2 ATR do M5 desde o preço de antes, avisa na hora "NOTÍCIA: COMPRAR/VENDER XAUUSD" (stop no preço de antes, alvo 1R). ~13 consultas por notícia. Para não trocar de máquina no meio da janela, a rodada da corrente que trocaria entre 10 min antes e 7 min depois da notícia segura a vez até o fim dela, e a varredura completa que ficou para trás roda logo em seguida (`scripts/agenda.js`).
 - **Site:** quadro "Notícias das próximas 24 h", próxima notícia forte em cada ativo, e lista de notícias no detalhe. No histórico, a coluna **Agora** mostra onde o preço está em relação à entrada do sinal, em R.
 - **IA:** recebe o calendário do ativo e só pode citar as notícias que estão nele.
 - Não há histórico de notícias para backtest: a trava é proteção de risco, não um filtro validado.
@@ -306,6 +307,6 @@ Leitura: nenhuma variante de POSSÍVEL ENTRADA (por score, por trava, por caminh
 
 ## Testes
 ```
-node --test tests/*.test.js   # motor, varredura, notícias, modo notícia e zona H1 (76 testes)
+node --test tests/*.test.js   # motor, varredura, notícias, modo notícia e zona H1 (80 testes)
 node scripts/smoke.js SUA_CHAVE XAUUSD  # análise com dados reais no terminal
 ```

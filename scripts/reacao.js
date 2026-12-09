@@ -195,4 +195,113 @@ async function vigiaReacao({ dir, segundos, topic, tg, key, fetchFn = fetch, now
   return enviados;
 }
 
-module.exports = { PARES, parseYahoo, parseTD, medida, decide, grupos, mensagem, vigiaReacao, INI, FIM };
+/* MODO NOTÍCIA RÁPIDO (pedido do usuário em 09/12/2026, para o FOMC das 16:00): nas notícias fortes do USD, foca SÓ no XAUUSD
+   e olha o preço AO VIVO (Twelve Data /price, 1 consulta cada) a cada 20 s nos 2 primeiros minutos e a cada 1 min até o 7º.
+   Se o ouro andou ≥ 2 ATR do M5 desde o preço de antes do anúncio, avisa na hora "COMPRAR/VENDER XAUUSD" (um aviso por notícia),
+   stop = preço de antes, alvo 1R. Custa ~13 consultas por notícia. A rodada da corrente segura a vez durante a janela
+   (scripts/agenda.js) para não trocar de máquina no meio dela. NÃO VALIDADO (lab23: entrar a favor do salto perdeu na média).
+   Discursos e entrevistas (Press Conference, Speaks, Testifies) ficam fora: não têm um segundo exato em que o número sai. */
+const OURO = PARES.find((p) => p.name === 'XAUUSD');
+const RAPIDO = [20, 40, 60, 80, 100, 120, 180, 240, 300, 360, 420]; // segundos depois do anúncio
+const RAPIDO_FIM = 420;
+const FALA = /Press Conference|Speaks|Speech|Testifies|Testimony/i;
+
+/* Horários de notícia forte do USD (07:00–17:59 de Brasília) que têm número saindo na hora. */
+function rapidas(eventos) {
+  const g = new Map();
+  for (const [t, moeda, imp, titulo] of eventos || []) {
+    if (imp !== 'H' || moeda !== 'USD' || !horarioAviso(t)) continue;
+    if (!g.has(t)) g.set(t, { t, moedas: ['USD'], titulos: [], numero: false });
+    const x = g.get(t);
+    x.titulos.push('USD ' + titulo);
+    if (!FALA.test(titulo)) x.numero = true;
+  }
+  return [...g.values()].filter((x) => x.numero).sort((a, b) => a.t - b.t);
+}
+
+/* ATR (mediana da faixa M5 das 4 h antes) e a referência (último fechamento antes do anúncio) com as velas de 1 min. */
+function baseOuro(velas, tEv) {
+  const antes = velas.filter((c) => c.t + 60 <= tEv && c.t >= tEv - 4 * 3600);
+  if (!antes.length || tEv - antes[antes.length - 1].t > 10 * 60) return null;
+  const m5 = new Map();
+  for (const c of antes) { const k = Math.floor(c.t / 300); const b = m5.get(k); if (b) { b.h = Math.max(b.h, c.h); b.l = Math.min(b.l, c.l); b.n++; } else m5.set(k, { h: c.h, l: c.l, n: 1 }); }
+  const fx = [...m5.values()].filter((b) => b.n >= 3).map((b) => b.h - b.l).sort((a, b) => a - b);
+  if (fx.length < 24) return null;
+  return { ref: antes[antes.length - 1].c, atr: fx[Math.floor(fx.length / 2)] };
+}
+
+/* Sinal do ouro: null ou { acao, entry, sl, tp, forca, dolares }. */
+function decideOuro(b, preco) {
+  if (!b || !(preco > 0)) return null;
+  const forca = (preco - b.ref) / b.atr;
+  if (Math.abs(forca) < FORCA_MIN) return null;
+  const k = Math.sign(forca), R = Math.abs(preco - b.ref), d = OURO.digits;
+  return { acao: k > 0 ? 'COMPRAR' : 'VENDER', entry: +fmt(preco, d), sl: +fmt(b.ref, d), tp: +fmt(preco + k * ALVO_R * R, d),
+    forca: +Math.abs(forca).toFixed(1), dolares: +R.toFixed(2) };
+}
+
+function mensagemOuro(g, s, seg) {
+  const d = OURO.digits, quando = seg < 60 ? seg + ' s' : Math.round(seg / 60) + ' min';
+  const chave = 'NOTÍCIA RÁPIDA ' + hora(g.t) + ' (Brasília): XAUUSD ' + (s.acao === 'COMPRAR' ? 'subiu' : 'caiu') + ' forte';
+  return {
+    chave, title: 'NOTÍCIA: ' + s.acao + ' XAUUSD (' + quando + ' depois)',
+    message: [chave,
+      s.acao + ' XAUUSD ~' + fmt(s.entry, d) + ' | SL ' + fmt(s.sl, d) + ' ($' + s.dolares.toFixed(2) + ') | alvo 1R ' + fmt(s.tp, d),
+      'O ouro andou ' + String(s.forca).replace('.', ',') + ' ATR do M5 em ' + quando + ' depois de: ' + g.titulos.join('; ') + '.',
+      'Stop = preço de antes da notícia. Spread e deslize abrem muito nos primeiros minutos: confira o preço na corretora.',
+      'NÃO VALIDADO: no histórico, entrar a favor do salto perdeu ~0,1–0,2R por operação (scripts/lab23.js).'].join('\n'),
+  };
+}
+
+async function precoOuro(fetchFn, key) {
+  const res = await fetchFn('https://api.twelvedata.com/price?symbol=' + encodeURIComponent(OURO.td) + '&apikey=' + encodeURIComponent(key), { signal: AbortSignal.timeout(8000) });
+  const j = await res.json();
+  if (j && +j.price > 0) return +j.price;
+  // plano B: a última vela de 1 min (a que está se formando)
+  const r2 = await fetchFn('https://api.twelvedata.com/time_series?symbol=' + encodeURIComponent(OURO.td) + '&interval=1min&outputsize=1&timezone=UTC&apikey=' + encodeURIComponent(key), { signal: AbortSignal.timeout(8000) });
+  const v = parseTD(await r2.json());
+  return v.length ? v[v.length - 1].c : null;
+}
+
+/* Vigia rápida de cada notícia do USD cuja janela (0–7 min) cruza a rodada. */
+async function vigiaRapida({ dir, segundos, topic, tg, key, fetchFn = fetch, now = () => Math.floor(Date.now() / 1000), sleep = sleepReal, log = console.log }) {
+  if (!key || (!topic && !(tg && tg.token))) return [];
+  let scan = {};
+  try { scan = JSON.parse(fs.readFileSync(path.join(dir, 'scan.json'), 'utf8')); } catch (e) { return []; }
+  const t0 = now(), fim = t0 + segundos, enviados = [];
+  const lista = rapidas(scan.calendario && scan.calendario.eventos).filter((g) => g.t + RAPIDO_FIM > t0 && g.t - 90 < fim);
+  if (lista.length) log('Modo notícia rápido (XAUUSD) nesta rodada:', lista.map((g) => hora(g.t)).join(', '));
+  const ate = async (t) => { const e = t - now(); if (e > 0) await sleep(e * 1000); };
+  for (const g of lista) {
+    // 90 s antes: ATR do M5 e preço de antes (velas de 1 min)
+    await ate(g.t - 90);
+    let b = null;
+    try {
+      const res = await fetchFn('https://api.twelvedata.com/time_series?symbol=' + encodeURIComponent(OURO.td) + '&interval=1min&outputsize=300&timezone=UTC&order=asc&apikey=' + encodeURIComponent(key), { signal: AbortSignal.timeout(15000) });
+      b = baseOuro(parseTD(await res.json()), g.t);
+    } catch (e) { log('Modo notícia rápido: velas', e.message); }
+    if (!b) { log('Modo notícia rápido', hora(g.t), ': sem velas do ouro'); continue; }
+    // o último preço ao vivo antes do anúncio é a referência
+    if (now() < g.t - 5) { await ate(g.t - 5); try { const p = await precoOuro(fetchFn, key); if (p) b.ref = p; } catch (e) { /* fica a vela */ } }
+    log('Modo notícia rápido', hora(g.t), ': antes', b.ref, 'ATR M5', +b.atr.toFixed(2), '-> avisa se andar $' + (FORCA_MIN * b.atr).toFixed(2));
+    for (const seg of RAPIDO) {
+      if (g.t + seg >= fim + 30) break;
+      await ate(g.t + seg);
+      if (now() > g.t + seg + 50) continue; // atrasou demais: espera a próxima olhada
+      let p = null;
+      try { p = await precoOuro(fetchFn, key); } catch (e) { log('Modo notícia rápido: preço', e.message); }
+      const s = decideOuro(b, p);
+      log('Modo notícia rápido', hora(g.t), '+' + seg + 's:', p, s ? s.acao + ' ' + s.forca + ' ATR' : 'sem sinal');
+      if (!s) continue;
+      const m = mensagemOuro(g, s, seg);
+      if ((await jaAvisados(fetchFn, topic)).has(m.chave)) { log('Modo notícia rápido: já avisado'); break; }
+      const ok = await envia(fetchFn, topic, tg, m);
+      log('Modo notícia rápido: aviso', ok ? 'enviado' : 'NÃO enviado', '-', m.title);
+      enviados.push(m);
+      break;
+    }
+  }
+  return enviados;
+}
+
+module.exports = { PARES, parseYahoo, parseTD, medida, decide, grupos, mensagem, vigiaReacao, INI, FIM, rapidas, baseOuro, decideOuro, mensagemOuro, vigiaRapida, RAPIDO, RAPIDO_FIM };

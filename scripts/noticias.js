@@ -44,7 +44,8 @@ function mensagem(g, now) {
     message: [chave, 'Ativos afetados: ' + g.afeta.join(', '),
       'ENTRADA e POSSÍVEL ENTRADA ficam travadas nesses ativos das ' + hora(g.t - 1800) + ' às ' + hora(g.t + 1800) + '.',
       'Se tiver operação aberta neles, o preço pode saltar e bater o stop.',
-      'Depois da notícia, a nuvem olha os preços a cada 1 min (dos 5 aos 15 min) e avisa COMPRAR/VENDER se a moeda disparar (não validado).'].join('\n'),
+      (g.moeda === 'USD' ? 'Na hora da notícia, a nuvem olha o XAUUSD ao vivo a cada 20 s (2 primeiros min) e a cada 1 min até o 7º; depois, ' : 'Depois da notícia, ') +
+        'olha os pares a cada 1 min (dos 5 aos 15 min) e avisa COMPRAR/VENDER se a moeda disparar (não validado).'].join('\n'),
   };
 }
 

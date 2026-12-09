@@ -103,3 +103,53 @@ test('modo notícia: espera 5 min, olha a cada minuto até sair o sinal, avisa u
   await roda(3600);
   assert.equal(avisos.length, 1);
 });
+
+/* MODO NOTÍCIA RÁPIDO (09/12/2026, FOMC): só XAUUSD, preço ao vivo a cada 20 s nos 2 primeiros min e a cada 1 min até o 7º. */
+const FOMC = Date.UTC(2026, 11, 9, 19) / 1000; // 16:00 Brasília
+test('modo rápido: só notícia do USD com número saindo na hora (entrevista fica fora)', () => {
+  const ev = [[FOMC, 'USD', 'H', 'Federal Funds Rate'], [FOMC, 'USD', 'H', 'FOMC Statement'], [FOMC + 1800, 'USD', 'H', 'FOMC Press Conference'],
+    [FOMC - 3600, 'CAD', 'H', 'BOC'], [FOMC - 1800, 'USD', 'M', 'Médio']];
+  const g = R.rapidas(ev);
+  assert.equal(g.length, 1);
+  assert.equal(g[0].t, FOMC);
+  assert.equal(g[0].titulos.length, 2);
+});
+
+function simulaOuro(passo) { // passo(seg depois da notícia) -> preço ao vivo
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rap-'));
+  fs.writeFileSync(path.join(dir, 'scan.json'), JSON.stringify({ calendario: { eventos: [[FOMC, 'USD', 'H', 'Federal Funds Rate']] } }));
+  const st = { relogio: FOMC - 1800, avisos: [], precos: [], topico: [] };
+  const v = []; for (let t = FOMC - 5 * 3600; t < FOMC - 60; t += 60) v.push({ t, o: 4200, h: 4200.5, l: 3999.5 + 200, c: 4200 }); // faixa M5 ~1
+  st.fetchFn = async (url, opts) => {
+    if (url.includes('/json?poll=1')) return { text: async () => st.topico.map((m) => JSON.stringify({ message: m })).join('\n') };
+    if (url.startsWith('https://ntfy.sh/')) { const b = JSON.parse(opts.body); st.avisos.push({ ...b, em: st.relogio }); st.topico.push(b.message); return { ok: true }; }
+    if (url.includes('/time_series')) return { json: async () => td(v) };
+    st.precos.push(st.relogio - FOMC);
+    return { json: async () => ({ price: String(passo(st.relogio - FOMC)) }) };
+  };
+  st.roda = (segundos) => R.vigiaRapida({ dir, segundos, topic: 'meu', key: 'K', fetchFn: st.fetchFn, now: () => st.relogio,
+    sleep: async (ms) => { st.relogio += ms / 1000; }, log: () => {} });
+  return st;
+}
+
+test('modo rápido: ouro dispara 40 s depois -> VENDER/COMPRAR XAUUSD na hora, um aviso só', async () => {
+  const st = simulaOuro((s) => (s < 30 ? 4200.3 : 4188)); // caiu $12 (~12 ATR do M5)
+  const env = await st.roda(3000);
+  assert.equal(env.length, 1);
+  assert.equal(st.avisos.length, 1);
+  assert.equal(st.avisos[0].em, FOMC + 40, 'avisou na olhada dos 40 s');
+  assert.match(st.avisos[0].title, /^NOTÍCIA: VENDER XAUUSD \(40 s depois\)/);
+  assert.match(st.avisos[0].message, /SL 4200\.30 \(\$12\.30\) \| alvo 1R 4175\.70/);
+  assert.deepEqual(st.precos, [-5, 20, 40], 'preço de antes e olhadas de 20 em 20 s');
+  st.relogio = FOMC + 60; await st.roda(3000);
+  assert.equal(st.avisos.length, 1, 'não repete');
+});
+
+test('modo rápido: sem disparo olha 20 s até 2 min, depois 1 min até 7 min, e para', async () => {
+  const st = simulaOuro(() => 4200.8);
+  assert.equal((await st.roda(3000)).length, 0);
+  assert.deepEqual(st.precos, [-5, ...R.RAPIDO]);
+  assert.equal(R.RAPIDO.filter((s) => s <= 120).length, 6);
+  assert.equal(R.decideOuro({ ref: 4200, atr: 1 }, 4202.5).acao, 'COMPRAR');
+  assert.equal(R.decideOuro({ ref: 4200, atr: 1 }, 4201.5), null, 'menos de 2 ATR');
+});
