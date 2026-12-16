@@ -19,8 +19,8 @@
       if (LOCAL) nova = await (await fetch(LOCAL.replace(/\/$/, '') + '/agenda.json', { cache: 'no-store' })).json();
       else {
         let sha = null;
-        try { for (const l of (await (await fetch(STATUS, { cache: 'no-store' })).text()).split('\n')) { if (!l) continue; let m = null; try { m = JSON.parse(JSON.parse(l).message); } catch (e) { /* outra mensagem */ } if (m && /^[0-9a-f]{40}$/.test(m.agenda)) sha = m.agenda; } } catch (e) { /* usa o ramo */ }
-        for (const ref of sha ? [sha, 'agenda'] : ['agenda']) { const r = await fetch(RAW + ref + '/agenda.json', { cache: 'no-store' }); if (r.ok) { nova = await r.json(); break; } }
+        try { for (const l of (await (await fetch(STATUS, { cache: 'no-store', signal: AbortSignal.timeout(6000) })).text()).split('\n')) { if (!l) continue; let m = null; try { m = JSON.parse(JSON.parse(l).message); } catch (e) { /* outra mensagem */ } if (m && /^[0-9a-f]{40}$/.test(m.agenda)) sha = m.agenda; } } catch (e) { /* usa o ramo */ }
+        for (const ref of sha ? [sha, 'agenda'] : ['agenda']) { const r = await fetch(RAW + ref + '/agenda.json', { cache: 'no-store', signal: AbortSignal.timeout(15000) }); if (r.ok) { nova = await r.json(); break; } }
       }
       if (!nova || !Array.isArray(nova.eventos)) throw new Error('sem agenda');
       if (!ag || nova.t >= ag.t) ag = nova;
