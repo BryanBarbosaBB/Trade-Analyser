@@ -3,87 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Analisador de Mercado</title>
-  <meta name="theme-color" content="#070b14">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+  <title>Notícias fortes</title>
+  <meta name="theme-color" content="#0c1220">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-  <header class="top">
-    <div class="brand">
-      <span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-6 4 4 7-9"/><path d="M15 6h4v4"/></svg></span>
-      <span>Analisador de Mercado<small>Sinais M15 · Londres e Nova York</small></span>
-    </div>
-    <div class="live" title="A nuvem varre a cada 15 min das 04:00 às 07:45 (sem aviso) e a cada 30 min das 08:00 às 17:30. Sem ENTRADA das 11:00 às 13:59 (abertura de Nova York)."><i></i><span>avisos 08h–17h30</span></div>
-  </header>
-
   <main>
-    <!-- PAINEL -->
-    <section id="v-painel" class="view">
-      <div class="toolbar">
-        <button id="btn-scan" class="primary">Varrer agora</button>
-        <button id="btn-rank">Ranking IA</button>
-        <button id="btn-reload">Atualizar</button>
-        <span id="scan-status" class="muted"></span>
-      </div>
-      <div id="setup-hint" class="hint hidden"></div>
-      <div id="rank-box" class="card hidden"></div>
-      <div id="scalp-box" class="card scalp-box hidden"></div>
-      <div class="list-head">
-        <span>Ativo</span><span>D1 H4 H1 M15</span><span>Setup</span><span>Score</span><span>Status</span><span>Atualizado</span>
-      </div>
-      <div id="list"></div>
-      <div class="card" id="news-box"></div>
-      <div class="card" id="history"></div>
-    </section>
-
-    <!-- DETALHE -->
-    <section id="v-detalhe" class="view hidden">
-      <div class="detail-head">
-        <button id="btn-back">← Painel</button>
-        <h1 id="d-title"></h1>
-        <span id="d-status"></span>
-        <span class="right"><button id="btn-scan-one" class="primary">Atualizar</button> <span id="d-scan" class="muted"></span></span>
-      </div>
-      <div class="tf-tabs" id="tf-tabs">
-        <button data-tf="D1">D1</button><button data-tf="H4">H4</button><button data-tf="H1">H1</button><button data-tf="M15" class="active">M15</button>
-        <label class="chk"><input type="checkbox" id="opt-zones" checked> Zonas</label>
-        <label class="chk"><input type="checkbox" id="opt-levels" checked> S/R</label>
-        <label class="chk"><input type="checkbox" id="opt-ema" checked> EMAs</label>
-      </div>
-      <div class="chart-wrap">
-        <div id="chart"></div>
-        <canvas id="overlay"></canvas>
-      </div>
-      <div id="rsi-chart"></div>
-      <div class="grid">
-        <div class="card" id="c-setup"></div>
-        <div class="card" id="c-ai"></div>
-        <div class="card" id="c-trend"></div>
-        <div class="card" id="c-calc"></div>
-      </div>
-    </section>
-
+    <header><h1>Notícias fortes</h1><span id="estado" class="muted">Carregando…</span></header>
+    <section id="proxima" class="card" aria-live="off"></section>
+    <nav id="dias" aria-label="Dia"></nav>
+    <label class="chk"><input type="checkbox" id="todas"> Mostrar também as médias e fracas</label>
+    <section id="lista"></section>
+    <footer>Horários de Brasília. Avisos no celular 15 e 5 min antes de cada notícia forte (sem som da meia-noite às 07:00). 1 pip = 10 pontos no MT5. Não é recomendação de investimento.</footer>
   </main>
-
-
-  <footer>Ferramenta de estudo e apoio à decisão. <strong>Não é recomendação de investimento.</strong> Dados: Twelve Data. Avisos nos dias úteis das 08:00 às 17:30 de Brasília. Gráficos: TradingView Lightweight Charts.</footer>
-
-  <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js" integrity="sha384-OK7vELvjHdhUFi31JYioPIcRHTROLdcDa6ZsNWgvgLaKj+9JqhU0Ad8g4wz3CXjA" crossorigin="anonymous"></script>
-  <script src="js/config.js"></script>
-  <script src="js/indicators.js"></script>
-  <script src="js/data.js"></script>
-  <script src="js/analysis.js"></script>
-  <script src="js/risk.js"></script>
-  <script src="js/news.js"></script>
-  <script src="js/macro.js"></script>
-  <script src="js/pico.js"></script>
-  <script src="js/scalp.js"></script>
-  <script src="js/zonah1.js"></script>
-  <script src="js/setups.js"></script>
-  <script src="js/chart.js"></script>
+  <script src="js/plano.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

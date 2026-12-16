@@ -1,0 +1,56 @@
+# Avisos de notícia forte no celular, 15 e 5 min antes (scripts/avisos.js). O PC não precisa ficar ligado.
+# Corrente: cada rodada dura ~5 h e dispara a próxima. O cron (que atrasa e pula horários) só religa se ela cair.
+# Secrets: NTFY_TOPIC (avisos), TD_KEY (preços), TELEGRAM_TOKEN e TELEGRAM_CHAT (opcionais).
+name: Notícias
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  push:
+    branches: [main]
+    paths: ['.github/workflows/noticias.yml', 'scripts/avisos.js', 'scripts/agenda.sh', 'js/plano.js']
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+  actions: write
+
+# uma corrente só: a rodada mais nova espera a atual terminar
+concurrency:
+  group: noticias
+  cancel-in-progress: false
+
+jobs:
+  avisos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Baixa a agenda
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/agenda.sh baixa agenda
+      - name: Vigia o calendário e avisa
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TD_KEY: ${{ secrets.TD_KEY }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT: ${{ secrets.TELEGRAM_CHAT }}
+        run: node scripts/avisos.js agenda 18600
+      - name: Dispara a próxima rodada
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for i in 1 2 3 4 5; do
+            code=$(curl -s -o /tmp/r.txt -w '%{http_code}' -X POST \
+              -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/${{ github.repository }}/actions/workflows/noticias.yml/dispatches" -d '{"ref":"main"}')
+            case "$code" in 200|204) echo "próxima rodada disparada"; exit 0;; esac
+            echo "tentativa $i: HTTP $code"; sleep 20
+          done
+          exit 1

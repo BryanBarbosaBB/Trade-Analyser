@@ -1,0 +1,52 @@
+/* Notícias fortes -> em qual ativo operar e a que distância pôr o BUY STOP e o SELL STOP.
+   Usado pela nuvem (scripts/avisos.js) e pelo site (js/app.js): os dois mostram o mesmo número.
+   Evento: { t (epoch s), moeda, imp: 'H'|'M'|'L', titulo, prev (esperado), ant (anterior) }.
+   Distância = 2,5 × ATR (mediana da faixa das velas M5 das 4 h antes), nunca menos que o mínimo do ativo (~5 spreads normais,
+   porque o spread abre na hora). Stop = onde está a ordem contrária (2 distâncias). Alvo = 2× o stop. Teste: scripts/lab26.js. */
+(function (root) {
+  'use strict';
+  // pip: tamanho em preço; min: distância mínima em pips; 1 pip = 10 pontos do MT5 em todos eles
+  const ATIVOS = {
+    USD: { name: 'XAUUSD', td: 'XAU/USD', digits: 2, pip: 0.1, min: 30 },
+    EUR: { name: 'EURUSD', td: 'EUR/USD', yahoo: 'EURUSD=X', digits: 5, pip: 0.0001, min: 7 },
+    GBP: { name: 'GBPUSD', td: 'GBP/USD', yahoo: 'GBPUSD=X', digits: 5, pip: 0.0001, min: 8 },
+    JPY: { name: 'USDJPY', td: 'USD/JPY', yahoo: 'JPY=X', digits: 3, pip: 0.01, min: 8 },
+    CAD: { name: 'USDCAD', td: 'USD/CAD', yahoo: 'CAD=X', digits: 5, pip: 0.0001, min: 10 },
+    AUD: { name: 'AUDUSD', td: 'AUD/USD', yahoo: 'AUDUSD=X', digits: 5, pip: 0.0001, min: 10 },
+    NZD: { name: 'NZDUSD', td: 'NZD/USD', yahoo: 'NZDUSD=X', digits: 5, pip: 0.0001, min: 9 },
+    CHF: { name: 'USDCHF', td: 'USD/CHF', yahoo: 'CHF=X', digits: 5, pip: 0.0001, min: 9 },
+  };
+  ATIVOS.CNY = ATIVOS.AUD; // a China mexe mais com o dólar australiano
+  const K = 2.5, ALVO_R = 2, SAIR_MIN = 30;
+  const FALA = /Press Conference|Speaks|Speech|Testifies|Testimony/i;
+
+  /* Notícias fortes juntas por horário + moeda. fala = só discurso (sem número na hora). incerto = sai sem hora exata (Japão). */
+  function grupos(eventos) {
+    const g = new Map();
+    for (const e of eventos || []) {
+      const ativo = ATIVOS[e.moeda];
+      if (e.imp !== 'H' || !ativo) continue;
+      const k = e.t + '|' + e.moeda;
+      if (!g.has(k)) g.set(k, { k, t: e.t, moeda: e.moeda, ativo, itens: [] });
+      g.get(k).itens.push(e);
+    }
+    return [...g.values()].map((x) => ({ ...x, fala: x.itens.every((e) => FALA.test(e.titulo)),
+      incerto: x.moeda === 'JPY' && x.itens.some((e) => /BOJ Policy Rate|Monetary Policy Statement/i.test(e.titulo)) })).sort((a, b) => a.t - b.t);
+  }
+
+  /* Distâncias em pips. atr em preço (sem ele, fica o mínimo do ativo e medido = false). */
+  function plano(ativo, atr) {
+    const medido = atr > 0;
+    const dist = Math.max(ativo.min, medido ? Math.ceil(+(K * atr / ativo.pip).toFixed(4)) : 0);
+    return { dist, sl: 2 * dist, tp: 2 * dist * ALVO_R, medido };
+  }
+
+  /* Preços das duas ordens. ask = bid quando só há um preço (o da nuvem). */
+  function niveis(ativo, p, bid, ask = bid) {
+    const f = (x) => x.toFixed(ativo.digits), u = ativo.pip, b = ask + p.dist * u, s = bid - p.dist * u;
+    return { buy: { entra: f(b), sl: f(b - p.sl * u), tp: f(b + p.tp * u) }, sell: { entra: f(s), sl: f(s + p.sl * u), tp: f(s - p.tp * u) } };
+  }
+
+  const api = { ATIVOS, SAIR_MIN, FALA, grupos, plano, niveis };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.PLANO = api;
+})(this);
