@@ -9,7 +9,7 @@
   // contrato: unidades em 1 lote (padrão 100.000; ouro 100 onças); usd: o par já é cotado em dólar
   // pip: tamanho em preço; min: distância mínima em pips; 1 pip = 10 pontos do MT5 em todos eles
   const ATIVOS = {
-    USD: { name: 'XAUUSD', td: 'XAU/USD', digits: 2, pip: 0.1, min: 30, contrato: 100, usd: true },
+    USD: { name: 'XAUUSD', td: 'XAU/USD', digits: 2, pip: 0.1, min: 80, contrato: 100, usd: true },
     EUR: { name: 'EURUSD', td: 'EUR/USD', yahoo: 'EURUSD=X', digits: 5, pip: 0.0001, min: 7, usd: true },
     GBP: { name: 'GBPUSD', td: 'GBP/USD', yahoo: 'GBPUSD=X', digits: 5, pip: 0.0001, min: 8, usd: true },
     JPY: { name: 'USDJPY', td: 'USD/JPY', yahoo: 'JPY=X', digits: 3, pip: 0.01, min: 8 },
