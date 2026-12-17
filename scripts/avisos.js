@@ -7,6 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const P = require('../js/plano.js');
+const RISCO = require('../risco.json'); // US$ no SL e no TP, para o lote do aviso
 
 const CAL = 'https://nfs.faireconomy.media/ff_calendar_thisweek.json';
 const SITE = 'https://bryanbarbosabb.github.io/Trade-Analyser/';
@@ -57,18 +58,19 @@ function devidos(eventos, now, enviados = {}) {
   return out;
 }
 
-function mensagem(g, aviso, med, now) {
+function mensagem(g, aviso, med, now, risco = RISCO) {
   const a = g.ativo, falta = Math.max(1, Math.round((g.t - now) / 60));
   const noticia = hora(g.t) + ' ' + g.moeda + ': ' + g.itens.map((e) => e.titulo + (e.prev ? ' (esperado ' + e.prev + ', anterior ' + (e.ant || '?') + ')' : '')).join('; ');
   const silencio = horaBR(now) < 7; // 00:00–06:59: chega sem som
   if (g.fala) return { title: a.name + ': fala em ' + falta + ' min (' + g.moeda + ' ' + hora(g.t) + ')', priority: silencio ? 2 : 3,
     message: noticia + '\nÉ discurso ou entrevista, sem número numa hora exata. Não arme as ordens.' };
-  const p = P.plano(a, med && med.atr), n = med ? P.niveis(a, p, med.preco) : null;
+  const p = P.plano(a, med && med.atr, risco), n = med ? P.niveis(a, p, med.preco) : null, l = P.lote(a, p, risco, med && med.preco);
   const d = (x) => x * 10 + ' pontos'; // a unidade do MT5
   return { title: a.name + (aviso === 5 ? ': COLOQUE AS ORDENS, ' : ': notícia em ') + falta + ' min' + ' (' + g.moeda + ' ' + hora(g.t) + ')',
     priority: silencio ? 2 : aviso === 5 ? 5 : 4,
     message: ['BUY STOP ' + d(p.dist) + ' acima' + (n ? ' ~' + n.buy.entra : ''), 'SELL STOP ' + d(p.dist) + ' abaixo' + (n ? ' ~' + n.sell.entra : ''),
-      'SL ' + d(p.sl) + ' | TP ' + d(p.tp), noticia,
+      'SL ' + d(p.sl) + ' | TP ' + d(p.tp),
+      l ? 'LOTE ' + l.lote.toFixed(2) + ' (SL US$ ' + Math.round(l.sl) + ', TP US$ ' + Math.round(l.tp) + ')' : 'Lote: veja no site.', noticia,
       ...(g.incerto ? ['ATENÇÃO: o Japão não tem hora exata, pode sair antes ou bem depois.'] : []),
       ...(p.medido ? [] : ['Sem preço ao vivo agora: distância mínima.'])].join('\n') };
 }

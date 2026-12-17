@@ -8,7 +8,7 @@ on:
     - cron: '17 * * * *'
   push:
     branches: [main]
-    paths: ['.github/workflows/noticias.yml', 'scripts/avisos.js', 'scripts/agenda.sh', 'js/plano.js']
+    paths: ['.github/workflows/noticias.yml', 'scripts/avisos.js', 'scripts/agenda.sh', 'js/plano.js', 'risco.json']
   workflow_dispatch: {}
 
 permissions:

@@ -11,6 +11,8 @@
   const hora = (t) => new Date(t * 1000).toLocaleTimeString('pt-BR', { ...TZ, hour: '2-digit', minute: '2-digit' });
   const nomeDia = (t) => dia(t) === dia(agora()) ? 'Hoje' : dia(t) === dia(agora() + 86400) ? 'Amanhã' : new Date(t * 1000).toLocaleDateString('pt-BR', { ...TZ, weekday: 'short', day: '2-digit', month: '2-digit' }).replace('.', '');
   const pontos = (x) => x * 10 + ' pontos'; // a unidade do MT5 (1 pip = 10 pontos)
+  const le = (x) => { const v = parseFloat(String(x || '').replace(',', '.')); return v > 0 ? v : null; };
+  let risco = { ...P.RISCO };
   let ag = null, escolhido = null, chave = '', digitado = {};
 
   async function carrega(direto) {
@@ -42,14 +44,14 @@
     '<dl><dt>Entrada</dt><dd>' + (n ? n.entra : '–') + '</dd><dt>SL ' + pontos(p.sl) + '</dt><dd>' + (n ? n.sl : '–') + '</dd><dt>TP ' + pontos(p.tp) + '</dt><dd>' + (n ? n.tp : '–') + '</dd></dl></div>';
 
   function ordens(g) {
-    const a = g.ativo, med = ag.medidas && ag.medidas[a.name], p = P.plano(a, med && med.atr);
-    const le = (x) => { const v = parseFloat(String(x || '').replace(',', '.')); return v > 0 ? v : null; };
+    const a = g.ativo, med = ag.medidas && ag.medidas[a.name], p = P.plano(a, med && med.atr, risco);
     let bid = le(digitado.bid), ask = le(digitado.ask);
     const meu = bid || ask;
     if (!meu && med) bid = med.preco;
     bid = bid || ask; ask = ask || bid;
     const trocado = ask < bid, n = bid && !trocado ? P.niveis(a, p, bid, ask) : null;
-    return '<div class="ordens">' + caixa('buy', 'BUY STOP', 'acima', n && n.buy, p) + caixa('sell', 'SELL STOP', 'abaixo', n && n.sell, p) + '</div>' +
+    const l = P.lote(a, p, risco, bid), us = (x) => 'US$ ' + x.toFixed(0);
+    return '<p class="lote">' + (!l ? 'Lote –' : l.lote ? 'Lote ' + l.lote.toFixed(2) : 'Risco menor que o lote mínimo (0.01)') + '</p>' + (l && l.lote ? '<p class="muted">SL ' + us(l.sl) + ' · TP ' + us(l.tp) + '</p>' : '') + '<div class="ordens">' + caixa('buy', 'BUY STOP', 'acima', n && n.buy, p) + caixa('sell', 'SELL STOP', 'abaixo', n && n.sell, p) + '</div>' +
       '<p class="muted">' + (trocado ? 'A compra (ask) precisa ser maior que a venda (bid).' : meu ? '' : med ? 'Preço ' + med.preco.toFixed(a.digits) + ' às ' + hora(med.t) : 'Sem preço ainda') + '</p>';
   }
 
@@ -99,6 +101,26 @@
     b.disabled = false; b.className = ok ? 'ok' : ''; nome.textContent = ok ? 'Atualizado' : 'Atualizar';
     if (ok) setTimeout(() => { if (!b.disabled) { b.className = ''; nome.textContent = 'Atualizar'; } }, 2500);
   };
+  /* Risco em US$: fica guardado neste aparelho; sem nada guardado, vale o risco.json. */
+  function mostraRisco() { $('rsl').value = risco.sl; $('rtp').value = risco.tp; }
+  async function leRisco() {
+    let r = null;
+    try { r = JSON.parse(localStorage.getItem('risco')); } catch (e) { /* sem acesso */ }
+    if (!r) try { r = await (await fetch('risco.json', { cache: 'no-store' })).json(); } catch (e) { /* fica o padrão */ }
+    if (r && r.sl > 0 && r.tp > 0) risco = { sl: r.sl, tp: r.tp };
+    mostraRisco(); chave = ''; desenha();
+  }
+  for (const [id, k] of [['rsl', 'sl'], ['rtp', 'tp']]) {
+    $(id).oninput = (e) => {
+      const v = le(e.target.value);
+      if (!v) return;
+      risco[k] = v;
+      try { localStorage.setItem('risco', JSON.stringify(risco)); } catch (e2) { /* vale só agora */ }
+      chave = ''; desenha();
+    };
+    $(id).onblur = mostraRisco;
+  }
+  leRisco();
   setInterval(proxima, 1000);
   setInterval(() => carrega(), 60000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) carrega(); });

@@ -16,7 +16,9 @@ A nuvem avisa no celular (ntfy) 15 e 5 min antes. Da meia-noite às 07:00 de Bra
 
 ## A conta
 - Distância = 2,5 × a faixa normal das velas M5 nas 4 h antes, nunca menos que o mínimo do ativo (cerca de 5 spreads ou mais).
-- SL = onde está a ordem contrária (2 distâncias). TP = 2× o SL. Sair em 30 min.
+- SL = onde está a ordem contrária (2 distâncias). TP = a distância que rende o valor escolhido.
+- Lote = risco em US$ ÷ (SL em pips × valor do pip), para baixo, de 0,01 em 0,01. Supõe contrato padrão (100.000; ouro 100 onças) e conta em dólar.
+- O risco do site fica guardado em cada aparelho. O do aviso vem de `risco.json`: editar o arquivo no GitHub reinicia a nuvem sozinho.
 - 1 pip = 10 pontos no MT5 (no ouro, 1 pip = US$ 0,10).
 
 ## O que o teste mostrou (`scripts/lab26.js`)
