@@ -15,10 +15,10 @@ permissions:
   contents: write
   actions: write
 
-# uma corrente só: a rodada mais nova espera a atual terminar
+# uma corrente só: a rodada mais nova espera a atual terminar; código novo (push) troca na hora
 concurrency:
   group: noticias
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 jobs:
   avisos:

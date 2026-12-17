@@ -34,7 +34,7 @@ test('avisos: 15 e 5 min, uma vez só, sem juntar os dois', () => {
 test('mensagem: ativo na frente, discurso não arma ordem, madrugada sem som', () => {
   const g = P.grupos([ev({})])[0], m = A.mensagem(g, 5, { preco: 0.64, atr: 0.0002 }, T - 300);
   assert.strictEqual(m.title, 'AUDUSD: COLOQUE AS ORDENS, 5 min (AUD 21:30)');
-  assert.match(m.message, /BUY STOP 10 pips \(100 pontos\) ACIMA do preço ~0\.64100/);
+  assert.match(m.message, /BUY STOP 100 pontos acima ~0\.64100/);
   assert.strictEqual(m.priority, 5);
   assert.match(A.mensagem(P.grupos([ev({ titulo: 'RBA Press Conference' })])[0], 5, null, T - 300).message, /Não arme/);
   const boj = P.grupos([ev({ moeda: 'JPY', titulo: 'BOJ Policy Rate', t: T + 3 * 3600 })])[0], s = A.mensagem(boj, 5, null, boj.t - 300);
@@ -49,6 +49,13 @@ test('troca de rodada espera os avisos', () => {
   assert.strictEqual(A.podeTrocar([ev({})], T - 15 * 60 - 600), false);
   assert.strictEqual(A.podeTrocar([ev({})], T - 60), false);
   assert.strictEqual(A.podeTrocar([ev({})], T), true);
+});
+test('botão Atualizar: mede uma vez por pedido', async () => {
+  let now = T - 5000, n = 0;
+  const fetchFn = async (u) => { if (u.includes('ntfy')) return { text: async () => '{"id":"a","event":"message"}\n' }; n++; return { json: async () => ({ values: velas(now).map((v) => ({ datetime: new Date(v.t * 1000).toISOString().slice(0, 19).replace('T', ' '), high: v.h, low: v.l, close: v.c })) }) }; };
+  const cx = { fetchFn, now: () => now, log() {}, vistos: new Set(), key: 'k' }, ag = { eventos: [ev({})], medidas: {} };
+  assert.strictEqual(await A.pedido(ag, cx), true); assert.strictEqual(ag.medidas.AUDUSD.preco, 0.6402); assert.strictEqual(ag.t, now);
+  now += 60; assert.strictEqual(await A.pedido(ag, cx), false); assert.strictEqual(n, 1);
 });
 test('passo: manda os 2 avisos mesmo sem preço; ntfy fora do ar tenta de novo', async () => {
   let now = T - 1000, cai = true; const env = [];

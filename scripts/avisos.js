@@ -64,14 +64,13 @@ function mensagem(g, aviso, med, now) {
   if (g.fala) return { title: a.name + ': fala em ' + falta + ' min (' + g.moeda + ' ' + hora(g.t) + ')', priority: silencio ? 2 : 3,
     message: noticia + '\nÉ discurso ou entrevista, sem número numa hora exata. Não arme as ordens.' };
   const p = P.plano(a, med && med.atr), n = med ? P.niveis(a, p, med.preco) : null;
-  const d = (x) => x + ' pips (' + x * 10 + ' pontos)';
+  const d = (x) => x * 10 + ' pontos'; // a unidade do MT5
   return { title: a.name + (aviso === 5 ? ': COLOQUE AS ORDENS, ' : ': notícia em ') + falta + ' min' + ' (' + g.moeda + ' ' + hora(g.t) + ')',
     priority: silencio ? 2 : aviso === 5 ? 5 : 4,
-    message: ['BUY STOP ' + d(p.dist) + ' ACIMA do preço' + (n ? ' ~' + n.buy.entra : ''), 'SELL STOP ' + d(p.dist) + ' ABAIXO do preço' + (n ? ' ~' + n.sell.entra : ''),
+    message: ['BUY STOP ' + d(p.dist) + ' acima' + (n ? ' ~' + n.buy.entra : ''), 'SELL STOP ' + d(p.dist) + ' abaixo' + (n ? ' ~' + n.sell.entra : ''),
       'SL ' + d(p.sl) + ' | TP ' + d(p.tp), noticia,
       ...(g.incerto ? ['ATENÇÃO: o Japão não tem hora exata, pode sair antes ou bem depois.'] : []),
-      ...(p.medido ? [] : ['Sem preço ao vivo agora: esta é a distância mínima do ativo.']),
-      'Abriu uma, apague a outra. Confira o preço no MT5.'].join('\n') };
+      ...(p.medido ? [] : ['Sem preço ao vivo agora: distância mínima.'])].join('\n') };
 }
 
 async function envia(m, { fetchFn, topic, tg, log }) {
@@ -120,20 +119,41 @@ async function passo(ag, cx) {
   return mudou;
 }
 
+/* Botão "Atualizar" do site: publica neste tópico público (só serve para pedir uma medida nova; o texto é ignorado). */
+const PEDIDOS = 'https://ntfy.sh/trade-analyser-atualizar-k7q2xw/json?poll=1&since=30s', PEDIDO_CADA = 30, PEDIDOS_DIA = 200;
+async function pedido(ag, cx) {
+  const now = cx.now();
+  let novo = false;
+  try {
+    const txt = await (await cx.fetchFn(PEDIDOS, { signal: AbortSignal.timeout(5000) })).text();
+    for (const l of txt.split('\n')) { let m = null; try { m = JSON.parse(l); } catch (e) { continue; } if (m.event === 'message' && !cx.vistos.has(m.id)) { cx.vistos.add(m.id); novo = true; } }
+  } catch (e) { return false; }
+  const dia = new Date(now * 1000).toISOString().slice(0, 10);
+  if (cx.dia !== dia) { cx.dia = dia; cx.pedidos = 0; }
+  if (novo) cx.querem = true;
+  if (!cx.querem || now - (cx.tPedido || 0) < PEDIDO_CADA || cx.pedidos >= PEDIDOS_DIA) return false;
+  cx.querem = false; cx.tPedido = now; cx.pedidos++;
+  const g = P.grupos(ag.eventos).find((x) => !x.fala && x.t > now - 60), m = g && await mede(g.ativo, { ...cx, now });
+  if (m) ag.medidas[g.ativo.name] = m;
+  ag.t = now; // o site espera este horário mudar
+  cx.log('Pedido do site:', g ? g.ativo.name : 'sem notícia', m ? 'medido' : 'sem preço');
+  return true;
+}
+
 /* A troca de rodada leva alguns minutos: não troca se há aviso para sair logo (ou saindo agora). */
 const podeTrocar = (eventos, now) => !P.grupos(eventos).some((g) => g.t > now && g.t - 15 * 60 < now + TROCA);
 
-module.exports = { parseFF, medida, devidos, mensagem, passo, podeTrocar, mede };
+module.exports = { parseFF, medida, devidos, mensagem, passo, podeTrocar, mede, pedido };
 
 if (require.main === module) (async () => {
   const [dir, seg] = process.argv.slice(2), arq = path.join(dir, 'agenda.json'), env = (k) => (process.env[k] || '').trim();
   let ag = {};
   try { ag = JSON.parse(fs.readFileSync(arq, 'utf8')); } catch (e) { /* primeira vez */ }
-  const cx = { fetchFn: fetch, now: () => Math.floor(Date.now() / 1000), log: console.log, tentou: {}, key: env('TD_KEY'), topic: env('NTFY_TOPIC'), tg: { token: env('TELEGRAM_TOKEN'), chat: env('TELEGRAM_CHAT') } };
+  const cx = { fetchFn: fetch, now: () => Math.floor(Date.now() / 1000), log: console.log, tentou: {}, vistos: new Set(), key: env('TD_KEY'), topic: env('NTFY_TOPIC'), tg: { token: env('TELEGRAM_TOKEN'), chat: env('TELEGRAM_CHAT') } };
   const ini = cx.now(), fim = ini + (+seg || 0);
   let pendente = false;
   for (;;) {
-    try { pendente = (await passo(ag, cx)) || pendente; } catch (e) { console.log('ERRO:', e.message); }
+    try { pendente = (await passo(ag, cx)) || pendente; pendente = (await pedido(ag, cx)) || pendente; } catch (e) { console.log('ERRO:', e.message); }
     if (pendente) {
       fs.mkdirSync(dir, { recursive: true });
       fs.writeFileSync(arq, JSON.stringify(ag));
