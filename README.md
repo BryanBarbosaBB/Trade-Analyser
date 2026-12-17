@@ -28,5 +28,7 @@ A nuvem avisa no celular (ntfy) 15 e 5 min antes. Da meia-noite às 07:00 de Bra
 
 Ao mudar o CSS ou o JS do site, aumente o `?v=` no `index.html` (senão o navegador usa o antigo por até 10 min).
 
+Preço: a nuvem mede a cada 15 min, 5 min na última hora e 1 min nos últimos 20. O site lê pela API do GitHub (60 leituras por hora por aparelho) e, se não der, pelo `raw` (até 5 min de atraso).
+
 Calendário: Forex Factory, só a semana atual. Testes: `node --test tests/*.test.js`.
 O sistema antigo (varredura, sinais, IA) está no commit `d31ff0a`.

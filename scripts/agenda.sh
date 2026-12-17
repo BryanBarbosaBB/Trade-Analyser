@@ -19,7 +19,5 @@ case "$acao" in
     git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
     git add agenda.json
     git commit -q -m "Agenda $(date -u +'%Y-%m-%d %H:%M') UTC"
-    git push -q --force "$url" agenda
-    # diz ao site qual commit ler (sem isso o GitHub pode servir a versão anterior por até 5 min)
-    curl -s -m 10 -o /dev/null -d "{\"agenda\":\"$(git rev-parse HEAD)\"}" https://ntfy.sh/trade-analyser-status-k7q2xw || true ;;
+    git push -q --force "$url" agenda ;;
 esac

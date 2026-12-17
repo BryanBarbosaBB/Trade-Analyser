@@ -61,14 +61,15 @@ test('troca de rodada espera os avisos', () => {
   assert.strictEqual(A.podeTrocar([ev({})], T - 60), false);
   assert.strictEqual(A.podeTrocar([ev({})], T), true);
 });
-test('mede a cada 30 min, e a cada 5 min na última hora', async () => {
+test('mede a cada 15 min, 5 min na última hora e 1 min nos últimos 20', async () => {
   let now = T - 2 * 3600, n = 0;
   const fetchFn = async () => { n++; return { json: async () => ({ values: velas(now).map((v) => ({ datetime: new Date(v.t * 1000).toISOString().slice(0, 19).replace('T', ' '), high: v.h, low: v.l, close: v.c })) }) }; };
   const cx = { fetchFn, now: () => now, log() {}, tentou: {}, key: 'k' }, ag = { eventos: [ev({})], tCal: T };
-  for (; now < T - 3600; now += 10) await A.passo(ag, cx);
-  assert.strictEqual(n, 2);
-  for (; now < T - 1800; now += 10) await A.passo(ag, cx);
-  assert.strictEqual(n, 8);
+  const ate = async (s) => { n = 0; for (; now < T - s; now += 10) await A.passo(ag, cx); return n; };
+  assert.strictEqual(await ate(3600), 4);
+  assert.strictEqual(await ate(1800), 6);
+  await ate(1200);
+  assert.ok(await ate(910) >= 4);
 });
 test('passo: manda os 2 avisos mesmo sem preço; ntfy fora do ar tenta de novo', async () => {
   let now = T - 1000, cai = true; const env = [];

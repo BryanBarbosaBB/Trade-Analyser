@@ -5,22 +5,31 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Notícias fortes</title>
   <meta name="theme-color" content="#0c1220">
-  <link rel="stylesheet" href="css/style.css?v=4">
+  <link rel="stylesheet" href="css/style.css?v=5">
 </head>
 <body>
   <main>
     <header><h1>Notícias fortes</h1><button id="atualizar"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 4v7h-7"/></svg><span>Atualizar</span></button></header>
     <p id="estado" class="aviso" role="status"></p>
-    <section id="proxima" class="card" aria-live="off"></section>
-    <section class="card precos" aria-label="Risco por notícia">
-      <label>Perder no SL (US$)<input id="rsl" inputmode="decimal" autocomplete="off"></label>
-      <label>Ganhar no TP (US$)<input id="rtp" inputmode="decimal" autocomplete="off"></label>
+    <section class="card">
+      <div id="proxima"><p>Carregando…</p></div>
+      <div id="operar" hidden>
+        <div class="precos risco">
+          <label>Perder no SL (US$)<input id="rsl" inputmode="decimal" autocomplete="off"></label>
+          <label>Ganhar no TP (US$)<input id="rtp" inputmode="decimal" autocomplete="off"></label>
+        </div>
+        <div id="ordens"></div>
+        <div class="precos">
+          <label>Venda (bid) no MT5<input id="bid" inputmode="decimal" autocomplete="off"></label>
+          <label>Compra (ask) no MT5<input id="ask" inputmode="decimal" autocomplete="off"></label>
+        </div>
+      </div>
     </section>
     <nav id="dias" aria-label="Dia"></nav>
     <label class="chk"><input type="checkbox" id="todas"> Médias e fracas</label>
     <section id="lista"></section>
   </main>
-  <script src="js/plano.js?v=4"></script>
-  <script src="js/app.js?v=4"></script>
+  <script src="js/plano.js?v=5"></script>
+  <script src="js/app.js?v=5"></script>
 </body>
 </html>

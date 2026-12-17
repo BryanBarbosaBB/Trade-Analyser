@@ -12,7 +12,7 @@ const RISCO = require('../risco.json'); // US$ no SL e no TP, para o lote do avi
 const CAL = 'https://nfs.faireconomy.media/ff_calendar_thisweek.json';
 const SITE = 'https://bryanbarbosabb.github.io/Trade-Analyser/';
 const AVISOS = [{ min: 15, ate: 5 }, { min: 5, ate: 0 }]; // atrasou: ainda vale até `ate` min antes
-const CAL_CADA = 3600, MEDE_CADA = 1800, MEDE_PERTO = 300, MEDE_ANTES = 12 * 3600, TROCA = 12 * 60;
+const CAL_CADA = 3600, MEDE_CADA = 900, MEDE_PERTO = 300, MEDE_JA = 60, MEDE_ANTES = 12 * 3600, TROCA = 12 * 60;
 const IMP = { High: 'H', Medium: 'M', Low: 'L' };
 const hora = (t) => new Date(t * 1000).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' });
 const horaBR = (t) => new Date((t - 3 * 3600) * 1000).getUTCHours();
@@ -111,7 +111,7 @@ async function passo(ag, cx) {
   }
   const perto = new Map(P.grupos(ag.eventos).filter((g) => !g.fala && g.t > now && g.t - now < MEDE_ANTES).reverse().map((g) => [g.ativo.name, g])); // reverse: fica a notícia mais próxima de cada ativo
   for (const [nome, { ativo: a, t }] of perto) {
-    const cada = t - now <= 3600 ? MEDE_PERTO : MEDE_CADA; // na última hora, a cada 5 min
+    const cada = t - now <= 1200 ? MEDE_JA : t - now <= 3600 ? MEDE_PERTO : MEDE_CADA; // 15 min; 5 min na última hora; 1 min nos últimos 20
     if (now - ((ag.medidas[nome] || {}).t || 0) < cada || now - (cx.tentou[nome] || 0) < Math.min(cada, 600)) continue;
     cx.tentou[nome] = now;
     const m = await mede(a, c);
@@ -139,7 +139,7 @@ if (require.main === module) (async () => {
     if (pendente) {
       fs.mkdirSync(dir, { recursive: true });
       fs.writeFileSync(arq, JSON.stringify(ag));
-      pendente = !!process.env.GH_TOKEN && spawnSync('bash', [path.join(__dirname, 'agenda.sh'), 'salva', dir], { stdio: 'inherit', timeout: 60000 }).status !== 0;
+      pendente = !!process.env.GH_TOKEN && spawnSync('bash', [path.join(__dirname, 'agenda.sh'), 'salva', dir], { stdio: 'inherit', timeout: 30000 }).status !== 0;
     }
     const now = cx.now();
     if (now >= fim && (podeTrocar(ag.eventos || [], now) || now > fim + 1800)) break;
