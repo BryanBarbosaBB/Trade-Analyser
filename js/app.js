@@ -103,12 +103,24 @@
   $('bid').oninput = $('ask').oninput = ordens;
 
   // risco em US$: vale na hora e fica neste aparelho; sem nada guardado, vale o risco.json
-  const mostraRisco = () => { $('rsl').value = risco.sl; $('rtp').value = risco.tp; };
+  // risco.prop = TP ÷ SL travado ao marcar a caixa: mudar um valor recalcula o outro (sem arredondar, para a distância do TP não mudar)
+  const mostraRisco = (menos) => {
+    for (const [id, k] of [['rsl', 'sl'], ['rtp', 'tp']]) if (id !== menos) $(id).value = +risco[k].toFixed(2);
+    $('prop').checked = !!risco.prop;
+    $('propTxt').textContent = 'Manter a proporção (TP = ' + String(+(risco.prop || risco.tp / risco.sl).toFixed(2)).replace('.', ',') + ' × SL)';
+  };
   for (const [id, k] of [['rsl', 'sl'], ['rtp', 'tp']]) {
-    $(id).oninput = () => { const v = num($(id).value); if (v) { risco[k] = v; guarda('risco', risco); ordens(); } };
-    $(id).onblur = mostraRisco;
+    $(id).oninput = () => {
+      const v = num($(id).value);
+      if (!v) return;
+      risco[k] = v;
+      if (risco.prop) { if (k === 'sl') risco.tp = v * risco.prop; else risco.sl = v / risco.prop; }
+      guarda('risco', risco); mostraRisco(id); ordens();
+    };
+    $(id).onblur = () => mostraRisco();
   }
-  const usaRisco = (r) => { if (r && r.sl > 0 && r.tp > 0) risco = { sl: r.sl, tp: r.tp }; mostraRisco(); };
+  $('prop').onchange = () => { risco.prop = $('prop').checked ? risco.tp / risco.sl : 0; guarda('risco', risco); mostraRisco(); };
+  const usaRisco = (r) => { if (r && r.sl > 0 && r.tp > 0) risco = { sl: r.sl, tp: r.tp, prop: r.prop > 0 ? r.prop : 0 }; mostraRisco(); };
   usaRisco(guardado('risco'));
   if (!guardado('risco')) fetch('risco.json', { cache: 'no-store' }).then((r) => r.json()).then((r) => { if (!guardado('risco')) { usaRisco(r); ordens(); } }).catch(() => {});
 
