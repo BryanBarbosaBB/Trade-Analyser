@@ -35,7 +35,13 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
 .linha time { font-variant-numeric: tabular-nums; font-weight: 600; }
 .linha .t { min-width: 0; } .linha .t > span { display: block; }
 .H { color: var(--down); font-weight: 600; } .M { color: var(--warn); } .L { color: var(--muted); }
-#atualizar { min-height: 44px; padding: 6px 18px; background: var(--accent); color: var(--bg); border: 0; border-radius: 10px; font-weight: 600; cursor: pointer; }
-#atualizar:disabled { opacity: .6; cursor: default; }
+#atualizar { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 138px; min-height: 44px; padding: 0 16px; background: var(--card); color: var(--accent); border: 1px solid var(--line); border-radius: 22px; font-size: 15px; font-weight: 600; cursor: pointer; transition: border-color .15s, color .15s; }
+#atualizar:hover:not(:disabled) { border-color: var(--accent); }
+#atualizar:active:not(:disabled) { transform: scale(.97); }
+#atualizar:disabled { color: var(--muted); cursor: default; }
+#atualizar:disabled svg { animation: gira 1s linear infinite; }
+#atualizar.ok { color: var(--up); border-color: var(--up); }
+@keyframes gira { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { #atualizar:disabled svg { animation: none; } }
 #estado:empty { display: none; }
 @media (max-width: 420px) { .relogio { font-size: 38px; } .ordem { padding: 10px; } .ordem .pips { font-size: 21px; } dl { grid-template-columns: 1fr; gap: 0; } dt { font-size: 13px; } dd { text-align: left; font-weight: 600; margin-bottom: 4px; } }

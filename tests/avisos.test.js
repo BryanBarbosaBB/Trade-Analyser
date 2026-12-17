@@ -50,12 +50,14 @@ test('troca de rodada espera os avisos', () => {
   assert.strictEqual(A.podeTrocar([ev({})], T - 60), false);
   assert.strictEqual(A.podeTrocar([ev({})], T), true);
 });
-test('botão Atualizar: mede uma vez por pedido', async () => {
-  let now = T - 5000, n = 0;
-  const fetchFn = async (u) => { if (u.includes('ntfy')) return { text: async () => '{"id":"a","event":"message"}\n' }; n++; return { json: async () => ({ values: velas(now).map((v) => ({ datetime: new Date(v.t * 1000).toISOString().slice(0, 19).replace('T', ' '), high: v.h, low: v.l, close: v.c })) }) }; };
-  const cx = { fetchFn, now: () => now, log() {}, vistos: new Set(), key: 'k' }, ag = { eventos: [ev({})], medidas: {} };
-  assert.strictEqual(await A.pedido(ag, cx), true); assert.strictEqual(ag.medidas.AUDUSD.preco, 0.6402); assert.strictEqual(ag.t, now);
-  now += 60; assert.strictEqual(await A.pedido(ag, cx), false); assert.strictEqual(n, 1);
+test('mede a cada 30 min, e a cada 5 min na última hora', async () => {
+  let now = T - 2 * 3600, n = 0;
+  const fetchFn = async () => { n++; return { json: async () => ({ values: velas(now).map((v) => ({ datetime: new Date(v.t * 1000).toISOString().slice(0, 19).replace('T', ' '), high: v.h, low: v.l, close: v.c })) }) }; };
+  const cx = { fetchFn, now: () => now, log() {}, tentou: {}, key: 'k' }, ag = { eventos: [ev({})], tCal: T };
+  for (; now < T - 3600; now += 10) await A.passo(ag, cx);
+  assert.strictEqual(n, 2);
+  for (; now < T - 1800; now += 10) await A.passo(ag, cx);
+  assert.strictEqual(n, 8);
 });
 test('passo: manda os 2 avisos mesmo sem preço; ntfy fora do ar tenta de novo', async () => {
   let now = T - 1000, cai = true; const env = [];

@@ -13,23 +13,29 @@
   const pontos = (x) => x * 10 + ' pontos'; // a unidade do MT5 (1 pip = 10 pontos)
   let ag = null, escolhido = null, chave = '', digitado = {};
 
-  async function carrega() {
+  async function carrega(direto) {
+    let ok = false;
     try {
       let nova = null;
       if (LOCAL) nova = await (await fetch(LOCAL.replace(/\/$/, '') + '/agenda.json', { cache: 'no-store' })).json();
-      else {
+      else if (direto) { // direto do GitHub, sem cache (limite de 60 por hora); se não der, o caminho normal
+        try { const r = await fetch('https://api.github.com/repos/BryanBarbosaBB/Trade-Analyser/contents/agenda.json?ref=agenda', { cache: 'no-store', headers: { Accept: 'application/vnd.github.raw+json' }, signal: AbortSignal.timeout(10000) }); if (r.ok) nova = await r.json(); } catch (e) { /* caminho normal */ }
+      }
+      if (!nova) {
         let sha = null;
         try { for (const l of (await (await fetch(STATUS, { cache: 'no-store', signal: AbortSignal.timeout(6000) })).text()).split('\n')) { if (!l) continue; let m = null; try { m = JSON.parse(JSON.parse(l).message); } catch (e) { /* outra mensagem */ } if (m && /^[0-9a-f]{40}$/.test(m.agenda)) sha = m.agenda; } } catch (e) { /* usa o ramo */ }
         for (const ref of sha ? [sha, 'agenda'] : ['agenda']) { const r = await fetch(RAW + ref + '/agenda.json', { cache: 'no-store', signal: AbortSignal.timeout(15000) }); if (r.ok) { nova = await r.json(); break; } }
       }
       if (!nova || !Array.isArray(nova.eventos)) throw new Error('sem agenda');
       if (!ag || nova.t >= ag.t) ag = nova;
+      ok = true;
       const velho = agora() - ag.tCal > 3 * 3600;
       $('estado').textContent = velho ? 'Calendário parado desde ' + nomeDia(ag.tCal).toLowerCase() + ' às ' + hora(ag.tCal) : '';
     } catch (e) { $('estado').textContent = 'Não consegui carregar a agenda.'; }
     // não redesenha enquanto o preço está sendo digitado
     if (!['bid', 'ask'].includes((document.activeElement || {}).id)) chave = '';
     desenha();
+    return ok;
   }
 
   const caixa = (cls, nome, lado, n, p) => '<div class="ordem ' + cls + '"><b>' + nome + '</b><span class="pips">' + pontos(p.dist) + '</span><br><span class="muted">' + lado + '</span>' +
@@ -84,19 +90,17 @@
   function desenha() { proxima(); lista(); }
   $('dias').onclick = (e) => { const b = e.target.closest('button'); if (b) { escolhido = b.dataset.d; lista(); } };
   $('todas').onchange = lista;
-  /* Atualizar: pede uma medida nova à nuvem e espera ela gravar. */
-  const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+  /* Atualizar: busca a última medida da nuvem (a cada 5 min na última hora antes da notícia). */
   $('atualizar').onclick = async () => {
-    const b = $('atualizar'), antes = ag ? ag.t : 0, fim = Date.now() + 60000;
-    b.disabled = true; b.textContent = 'Atualizando…';
+    const b = $('atualizar'), nome = b.querySelector('span');
+    b.disabled = true; b.className = ''; nome.textContent = 'Atualizando';
     digitado = {}; for (const k of ['bid', 'ask']) if ($(k)) $(k).value = '';
-    try { await fetch('https://ntfy.sh/trade-analyser-atualizar-k7q2xw', { method: 'POST', body: 'atualizar', signal: AbortSignal.timeout(8000) }); } catch (e) { /* mostra o que houver */ }
-    do { await espera(4000); await carrega(); } while (!(ag && ag.t > antes) && Date.now() < fim);
-    if (!(ag && ag.t > antes)) $('estado').textContent = 'A nuvem não respondeu. Tente de novo.';
-    b.disabled = false; b.textContent = 'Atualizar';
+    const [ok] = await Promise.all([carrega(true), new Promise((r) => setTimeout(r, 600))]);
+    b.disabled = false; b.className = ok ? 'ok' : ''; nome.textContent = ok ? 'Atualizado' : 'Atualizar';
+    if (ok) setTimeout(() => { if (!b.disabled) { b.className = ''; nome.textContent = 'Atualizar'; } }, 2500);
   };
   setInterval(proxima, 1000);
-  setInterval(carrega, 60000);
+  setInterval(() => carrega(), 60000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) carrega(); });
   carrega();
 })();
