@@ -11,7 +11,7 @@
   const dia = (t) => new Date(t * 1000).toLocaleDateString('en-CA', TZ);
   const hora = (t) => new Date(t * 1000).toLocaleTimeString('pt-BR', { ...TZ, hour: '2-digit', minute: '2-digit' });
   const nomeDia = (t) => dia(t) === dia(agora()) ? 'Hoje' : dia(t) === dia(agora() + 86400) ? 'Amanhã' : new Date(t * 1000).toLocaleDateString('pt-BR', { ...TZ, weekday: 'short', day: '2-digit', month: '2-digit' }).replace('.', '');
-  const pontos = (x) => x * 10 + ' pontos'; // a unidade do MT5 (1 pip = 10 pontos)
+  const pontos = (x) => Math.round(x * 10) + ' pontos'; // a unidade do MT5 (1 pip = 10 pontos)
   const num = (x) => { const v = parseFloat(String(x || '').replace(',', '.')); return v > 0 ? v : null; };
   const guarda = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* sem espaço ou sem acesso */ } };
   const guardado = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };

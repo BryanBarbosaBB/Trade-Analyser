@@ -65,7 +65,7 @@ function mensagem(g, aviso, med, now, risco = RISCO) {
   if (g.fala) return { title: a.name + ': fala em ' + falta + ' min (' + g.moeda + ' ' + hora(g.t) + ')', priority: silencio ? 2 : 3,
     message: noticia + '\nÉ discurso ou entrevista, sem número numa hora exata. Não arme as ordens.' };
   const p = P.plano(a, med && med.atr, risco), n = med ? P.niveis(a, p, med.preco) : null, l = P.lote(a, p, risco, med && med.preco);
-  const d = (x) => x * 10 + ' pontos'; // a unidade do MT5
+  const d = (x) => Math.round(x * 10) + ' pontos'; // a unidade do MT5
   return { title: a.name + (aviso === 5 ? ': COLOQUE AS ORDENS, ' : ': notícia em ') + falta + ' min' + ' (' + g.moeda + ' ' + hora(g.t) + ')',
     priority: silencio ? 2 : aviso === 5 ? 5 : 4,
     message: ['BUY STOP ' + d(p.dist) + ' acima' + (n ? ' ~' + n.buy.entra : ''), 'SELL STOP ' + d(p.dist) + ' abaixo' + (n ? ' ~' + n.sell.entra : ''),

@@ -14,22 +14,22 @@ test('calendário: fuso e impacto', () => {
 });
 test('plano: mínimo, ATR e preços', () => {
   const a = P.ATIVOS.AUD;
-  assert.deepStrictEqual(P.plano(a, null), { dist: 10, sl: 20, tp: 30, medido: false });
+  assert.deepStrictEqual(P.plano(a, null), { dist: 10, sl: 15, tp: 22.5, medido: false });
   assert.strictEqual(P.plano(a, 0.0002).dist, 10);
   assert.strictEqual(P.plano(a, 0.0006).dist, 15);
   assert.strictEqual(P.plano(P.ATIVOS.USD, 3.55).dist, 89);
   const n = P.niveis(a, P.plano(a, null), 0.64, 0.6401);
-  assert.deepStrictEqual(n, { buy: { entra: '0.64110', sl: '0.63910', tp: '0.64410' }, sell: { entra: '0.63900', sl: '0.64100', tp: '0.63600' } });
+  assert.deepStrictEqual(n, { buy: { entra: '0.64110', sl: '0.63960', tp: '0.64335' }, sell: { entra: '0.63900', sl: '0.64050', tp: '0.63675' } });
 });
 test('lote: o SL custa o risco escolhido em cada ativo', () => {
   const R = { sl: 100, tp: 150 }, f = (m, atr, preco, r = R) => { const a = P.ATIVOS[m], l = P.lote(a, P.plano(a, atr, r), r, preco); return l && [l.lote, Math.round(l.sl), Math.round(l.tp)]; };
-  assert.deepStrictEqual(f('AUD', null), [0.5, 100, 150]);       // 20 pips x US$ 10
-  assert.deepStrictEqual(f('USD', 3.55, 4000), [0.05, 89, 134]); // ouro: 178 pips x US$ 10
-  assert.deepStrictEqual(f('JPY', null, 160), [1, 100, 150]);    // 16 pips x US$ 6,25
-  assert.deepStrictEqual(f('CAD', null, 1.45), [0.72, 99, 149]);
+  assert.deepStrictEqual(f('AUD', null), [0.66, 99, 149]);      // 15 pips x US$ 10
+  assert.deepStrictEqual(f('USD', 3.55, 4000), [0.07, 93, 140]); // ouro: 133,5 pips x US$ 10
+  assert.deepStrictEqual(f('JPY', null, 160), [1.33, 100, 150]); // 12 pips x US$ 6,25
+  assert.deepStrictEqual(f('CAD', null, 1.45), [0.96, 99, 149]);
   assert.strictEqual(f('JPY', null, null), null);
   assert.strictEqual(f('AUD', null, null, { sl: 1, tp: 2 })[0], 0);
-  assert.deepStrictEqual(f('AUD', null, null, { sl: 50, tp: 100 }), [0.25, 50, 100]);
+  assert.deepStrictEqual(f('AUD', null, null, { sl: 50, tp: 100 }), [0.33, 50, 99]);
 });
 test('avisos: 15 e 5 min, uma vez só, sem juntar os dois', () => {
   const E = [ev({}), ev({ titulo: 'Unemployment Rate' }), ev({ imp: 'M', moeda: 'USD' })];
@@ -46,7 +46,7 @@ test('mensagem: ativo na frente, discurso não arma ordem, madrugada sem som', (
   assert.strictEqual(m.title, 'AUDUSD: COLOQUE AS ORDENS, 5 min (AUD 21:30)');
   assert.match(m.message, /BUY STOP 100 pontos acima ~0\.64100/);
   assert.strictEqual(m.priority, 5);
-  assert.match(m.message, /SL 200 pontos \| TP 300 pontos\nLOTE 0\.50 \(SL US\$ 100, TP US\$ 150\)/);
+  assert.match(m.message, /SL 150 pontos \| TP 225 pontos\nLOTE 0\.66 \(SL US\$ 99, TP US\$ 149\)/);
   assert.match(A.mensagem(P.grupos([ev({ titulo: 'RBA Press Conference' })])[0], 5, null, T - 300).message, /Não arme/);
   const boj = P.grupos([ev({ moeda: 'JPY', titulo: 'BOJ Policy Rate', t: T + 3 * 3600 })])[0], s = A.mensagem(boj, 5, null, boj.t - 300);
   assert.strictEqual(s.priority, 2); assert.match(s.message, /não tem hora exata/);

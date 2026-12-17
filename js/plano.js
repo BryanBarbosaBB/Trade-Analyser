@@ -2,7 +2,7 @@
    Usado pela nuvem (scripts/avisos.js) e pelo site (js/app.js): os dois mostram o mesmo número.
    Evento: { t (epoch s), moeda, imp: 'H'|'M'|'L', titulo, prev (esperado), ant (anterior) }.
    Distância = 2,5 × ATR (mediana da faixa das velas M5 das 4 h antes), nunca menos que o mínimo do ativo (~5 spreads normais,
-   porque o spread abre na hora). Stop = onde está a ordem contrária (2 distâncias). Teste: scripts/lab26.js.
+   porque o spread abre na hora). Stop = 1,5 × a distância (escolha do usuário em 16/12/2026). Testes: scripts/lab26.js e lab27.js.
    Risco em US$ ({ sl, tp }, padrão em risco.json): o lote faz o SL custar `sl`, e o TP fica na distância que rende `tp`. */
 (function (root) {
   'use strict';
@@ -19,7 +19,7 @@
     CHF: { name: 'USDCHF', td: 'USD/CHF', yahoo: 'CHF=X', digits: 5, pip: 0.0001, min: 9 },
   };
   ATIVOS.CNY = ATIVOS.AUD; // a China mexe mais com o dólar australiano
-  const K = 2.5, RISCO = { sl: 100, tp: 150 };
+  const K = 2.5, SL_X = 1.5, RISCO = { sl: 100, tp: 150 };
   const FALA = /Press Conference|Speaks|Speech|Testifies|Testimony/i;
 
   /* Notícias fortes juntas por horário + moeda. fala = só discurso (sem número na hora). incerto = sai sem hora exata (Japão). */
@@ -40,7 +40,8 @@
   function plano(ativo, atr, risco = RISCO) {
     const medido = atr > 0;
     const dist = Math.max(ativo.min, medido ? Math.ceil(+(K * atr / ativo.pip).toFixed(4)) : 0);
-    return { dist, sl: 2 * dist, tp: Math.max(1, Math.round(2 * dist * risco.tp / risco.sl)), medido };
+    const sl = SL_X * dist; // em pips, com 1 casa = 1 ponto do MT5
+    return { dist, sl, tp: Math.max(1, Math.round(sl * risco.tp / risco.sl * 10) / 10), medido };
   }
 
   /* Lote para o SL custar no máximo risco.sl dólares (arredonda para baixo, de 0,01 em 0,01).
