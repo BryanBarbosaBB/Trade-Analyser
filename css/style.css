@@ -5,7 +5,7 @@
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 main { max-width: 720px; margin: 0 auto; padding: 20px 16px 40px; }
-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 16px; margin-bottom: 14px; }
+header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 16px; margin-bottom: 14px; }
 h1 { font-size: 20px; margin: 0; }
 h2 { font-size: 32px; line-height: 1.2; margin: 2px 0 6px; }
 p { margin: 6px 0; }
@@ -35,5 +35,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
 .linha time { font-variant-numeric: tabular-nums; font-weight: 600; }
 .linha .t { min-width: 0; } .linha .t > span { display: block; }
 .H { color: var(--down); font-weight: 600; } .M { color: var(--warn); } .L { color: var(--muted); }
-footer { margin-top: 26px; color: var(--muted); font-size: 13px; }
+#atualizar { min-height: 44px; padding: 6px 18px; background: var(--accent); color: var(--bg); border: 0; border-radius: 10px; font-weight: 600; cursor: pointer; }
+#atualizar:disabled { opacity: .6; cursor: default; }
+#estado:empty { display: none; }
 @media (max-width: 420px) { .relogio { font-size: 38px; } .ordem { padding: 10px; } .ordem .pips { font-size: 21px; } dl { grid-template-columns: 1fr; gap: 0; } dt { font-size: 13px; } dd { text-align: left; font-weight: 600; margin-bottom: 4px; } }

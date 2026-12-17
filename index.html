@@ -9,12 +9,12 @@
 </head>
 <body>
   <main>
-    <header><h1>Notícias fortes</h1><span id="estado" class="muted">Carregando…</span></header>
+    <header><h1>Notícias fortes</h1><button id="atualizar">Atualizar</button></header>
+    <p id="estado" class="aviso" role="status"></p>
     <section id="proxima" class="card" aria-live="off"></section>
     <nav id="dias" aria-label="Dia"></nav>
-    <label class="chk"><input type="checkbox" id="todas"> Mostrar também as médias e fracas</label>
+    <label class="chk"><input type="checkbox" id="todas"> Médias e fracas</label>
     <section id="lista"></section>
-    <footer>Horários de Brasília. Avisos no celular 15 e 5 min antes de cada notícia forte (sem som da meia-noite às 07:00). 1 pip = 10 pontos no MT5. Não é recomendação de investimento.</footer>
   </main>
   <script src="js/plano.js"></script>
   <script src="js/app.js"></script>
