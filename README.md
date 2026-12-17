@@ -24,5 +24,7 @@ A nuvem avisa no celular (ntfy) 15 e 5 min antes. Da meia-noite às 07:00 de Bra
 - Emprego da Austrália no AUDUSD, 38 meses: entre −0,22R e +0,05R por operação, perto do zero a zero.
 - O preço de execução na hora da notícia pode ser pior que o do teste.
 
+Ao mudar o CSS ou o JS do site, aumente o `?v=` no `index.html` (senão o navegador usa o antigo por até 10 min).
+
 Calendário: Forex Factory, só a semana atual. Testes: `node --test tests/*.test.js`.
 O sistema antigo (varredura, sinais, IA) está no commit `d31ff0a`.
