@@ -22,14 +22,19 @@ test('plano: mínimo, ATR e preços', () => {
   assert.deepStrictEqual(n, { buy: { entra: '0.64110', sl: '0.63960', tp: '0.64335' }, sell: { entra: '0.63900', sl: '0.64050', tp: '0.63675' } });
 });
 test('lote: o SL custa o risco escolhido em cada ativo', () => {
-  const R = { sl: 100, tp: 150 }, f = (m, atr, preco, r = R) => { const a = P.ATIVOS[m], l = P.lote(a, P.plano(a, atr, r), r, preco); return l && [l.lote, Math.round(l.sl), Math.round(l.tp)]; };
-  assert.deepStrictEqual(f('AUD', null), [0.66, 99, 149]);      // 15 pips x US$ 10
-  assert.deepStrictEqual(f('USD', 3.55, 4000), [0.07, 93, 140]); // ouro: 133,5 pips x US$ 10
-  assert.deepStrictEqual(f('JPY', null, 160), [1.33, 100, 150]); // 12 pips x US$ 6,25
-  assert.deepStrictEqual(f('CAD', null, 1.45), [0.96, 99, 149]);
+  const R = { sl: 100, tp: 150 }, f = (m, atr, preco, r = R) => { const a = P.ATIVOS[m], l = P.lote(a, P.plano(a, atr, r), r, preco); return l && [l.lote, Math.round(l.sl), Math.round(l.tp), Math.round(l.pior)]; };
+  assert.deepStrictEqual(f('AUD', null), [0.47, 71, 106, 99]);      // 15 pips x US$ 10
+  assert.deepStrictEqual(f('USD', 3.55, 4000), [0.06, 80, 120, 90]); // ouro: 133,5 + 30 pips
+  assert.deepStrictEqual(f('JPY', null, 160), [0.88, 66, 99, 99]); // 12 + 8 pips
+  assert.deepStrictEqual(f('CAD', null, 1.45), [0.63, 65, 98, 100]); // USDCAD: distância mínima sobe para 15 (spread de notícia)
   assert.strictEqual(f('JPY', null, null), null);
   assert.strictEqual(f('AUD', null, null, { sl: 1, tp: 2 })[0], 0);
-  assert.deepStrictEqual(f('AUD', null, null, { sl: 50, tp: 100 }), [0.33, 50, 99]);
+  // o spread da notícia manda: emprego/inflação/juros = 8 × o normal, o resto 4 ×; a distância nunca fica abaixo de 0,75 × ele
+  const cad = P.ATIVOS.CAD, forte = P.spreadNoticia(cad, [{ titulo: 'Employment Change' }], 0);
+  assert.strictEqual(forte, 16); assert.strictEqual(P.spreadNoticia(cad, [{ titulo: 'Retail Sales' }], 0), 8);
+  assert.strictEqual(P.spreadNoticia(cad, [{ titulo: 'Retail Sales' }], 5), 20); // o MT5 mostra 5 pips agora
+  assert.strictEqual(P.plano(cad, null, undefined, forte).dist, 12); // spread >= 2 x dist abre as duas ordens sozinho
+  assert.deepStrictEqual(f('AUD', null, null, { sl: 50, tp: 100 }), [0.23, 35, 69, 48]);
 });
 test('avisos: 15 e 5 min, uma vez só, sem juntar os dois', () => {
   const E = [ev({}), ev({ titulo: 'Unemployment Rate' }), ev({ imp: 'M', moeda: 'USD' })];
@@ -46,7 +51,7 @@ test('mensagem: ativo na frente, discurso não arma ordem, madrugada sem som', (
   assert.strictEqual(m.title, 'AUDUSD: COLOQUE AS ORDENS, 5 min (AUD 21:30)');
   assert.match(m.message, /BUY STOP 100 pontos acima ~0\.64100/);
   assert.strictEqual(m.priority, 5);
-  assert.match(m.message, /SL 150 pontos \| TP 225 pontos\nLOTE 0\.66 \(SL US\$ 99, TP US\$ 149\)/);
+  assert.match(m.message, /SL 150 pontos \| TP 225 pontos\nLOTE 0\.37 \(SL US\$ 56, TP US\$ 83; pior caso com spread US\$ 100\)/);
   assert.match(A.mensagem(P.grupos([ev({ titulo: 'RBA Press Conference' })])[0], 5, null, T - 300).message, /Não arme/);
   const boj = P.grupos([ev({ moeda: 'JPY', titulo: 'BOJ Policy Rate', t: T + 3 * 3600 })])[0], s = A.mensagem(boj, 5, null, boj.t - 300);
   assert.strictEqual(s.priority, 2); assert.match(s.message, /não tem hora exata/);

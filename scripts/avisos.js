@@ -64,13 +64,13 @@ function mensagem(g, aviso, med, now, risco = RISCO) {
   const silencio = horaBR(now) < 7; // 00:00–06:59: chega sem som
   if (g.fala) return { title: a.name + ': fala em ' + falta + ' min (' + g.moeda + ' ' + hora(g.t) + ')', priority: silencio ? 2 : 3,
     message: noticia + '\nÉ discurso ou entrevista, sem número numa hora exata. Não arme as ordens.' };
-  const p = P.plano(a, med && med.atr, risco), n = med ? P.niveis(a, p, med.preco) : null, l = P.lote(a, p, risco, med && med.preco);
+  const sp = P.spreadNoticia(a, g.itens, 0), p = P.plano(a, med && med.atr, risco, sp), n = med ? P.niveis(a, p, med.preco) : null, l = P.lote(a, p, risco, med && med.preco, sp);
   const d = (x) => Math.round(x * 10) + ' pontos'; // a unidade do MT5
   return { title: a.name + (aviso === 5 ? ': COLOQUE AS ORDENS, ' : ': notícia em ') + falta + ' min' + ' (' + g.moeda + ' ' + hora(g.t) + ')',
     priority: silencio ? 2 : aviso === 5 ? 5 : 4,
     message: ['BUY STOP ' + d(p.dist) + ' acima' + (n ? ' ~' + n.buy.entra : ''), 'SELL STOP ' + d(p.dist) + ' abaixo' + (n ? ' ~' + n.sell.entra : ''),
       'SL ' + d(p.sl) + ' | TP ' + d(p.tp),
-      l ? 'LOTE ' + l.lote.toFixed(2) + ' (SL US$ ' + Math.round(l.sl) + ', TP US$ ' + Math.round(l.tp) + ')' : 'Lote: veja no site.', noticia,
+      l ? 'LOTE ' + l.lote.toFixed(2) + ' (SL US$ ' + Math.round(l.sl) + ', TP US$ ' + Math.round(l.tp) + '; pior caso com spread US$ ' + Math.round(l.pior) + ')' : 'Lote: veja no site.', noticia,
       ...(g.incerto ? ['ATENÇÃO: o Japão não tem hora exata, pode sair antes ou bem depois.'] : []),
       ...(p.medido ? [] : ['Sem preço ao vivo agora: distância mínima.'])].join('\n') };
 }

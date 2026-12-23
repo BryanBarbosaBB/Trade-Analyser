@@ -43,9 +43,11 @@
     const g = atual();
     $('operar').hidden = !g || g.fala;
     if (!g || g.fala) return;
-    const a = g.ativo, m = ag.medidas && ag.medidas[a.name], med = m && agora() - m.t < 12 * 3600 ? m : null, p = P.plano(a, med && med.atr, risco);
+    const a = g.ativo, m = ag.medidas && ag.medidas[a.name], med = m && agora() - m.t < 12 * 3600 ? m : null;
     const b0 = num($('bid').value), a0 = num($('ask').value), bid = b0 || a0 || (med && med.preco), ask = a0 || bid;
-    const trocado = ask < bid, n = bid && !trocado ? P.niveis(a, p, bid, ask) : null, l = P.lote(a, p, risco, bid);
+    // spread de notícia: o normal (padrão do ativo ou o que o MT5 mostra agora, o maior) × 8 ou × 4 conforme a notícia
+    const sp = P.spreadNoticia(a, g.itens, b0 && a0 && a0 > b0 ? (a0 - b0) / a.pip : 0), p = P.plano(a, med && med.atr, risco, sp);
+    const trocado = ask < bid, n = bid && !trocado ? P.niveis(a, p, bid, ask) : null, l = P.lote(a, p, risco, bid, sp);
     const preco = (x) => x ? '<button class="copia" data-v="' + x + '" title="Copiar">' + x + '</button>' : '–';
     const caixa = (cls, nome, lado, x) => '<div class="ordem ' + cls + '"><b>' + nome + '</b><span class="pips">' + pontos(p.dist) + '</span><br><span class="muted">' + lado + '</span><dl><dt>Entrada</dt><dd>' + preco(x && x.entra) +
       '</dd><dt>SL ' + pontos(p.sl) + '</dt><dd>' + preco(x && x.sl) + '</dd><dt>TP ' + pontos(p.tp) + '</dt><dd>' + preco(x && x.tp) + '</dd></dl></div>';
