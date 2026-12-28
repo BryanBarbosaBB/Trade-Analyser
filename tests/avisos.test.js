@@ -47,7 +47,7 @@ test('avisos: 15 e 5 min, uma vez só, sem juntar os dois', () => {
   assert.deepStrictEqual(q(200, { [T + '|AUD|5']: 1 }), []);
 });
 test('mensagem: ativo na frente, discurso não arma ordem, madrugada sem som', () => {
-  const g = P.grupos([ev({})])[0], m = A.mensagem(g, 5, { preco: 0.64, atr: 0.0002 }, T - 300);
+  const g = P.grupos([ev({})])[0], m = A.mensagem(g, 5, { preco: 0.64, atr: 0.0002 }, T - 300, { sl: 100, tp: 150 });
   assert.strictEqual(m.title, 'AUDUSD: COLOQUE AS ORDENS, 5 min (AUD 21:30)');
   assert.match(m.message, /BUY STOP 100 pontos acima ~0\.64100/);
   assert.strictEqual(m.priority, 5);
