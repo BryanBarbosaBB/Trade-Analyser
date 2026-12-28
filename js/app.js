@@ -55,7 +55,7 @@
     $('ordens').innerHTML = '<p class="lote">' + (!l ? 'Lote: falta o preço' : l.lote ? 'Lote ' + preco(l.lote.toFixed(2)) : 'Risco menor que o lote mínimo (0.01)') + '</p>' +
       (l && l.lote ? '<p class="muted">SL US$ ' + l.sl.toFixed(0) + ' · TP US$ ' + l.tp.toFixed(0) + '</p>' : '') +
       '<div class="ordens">' + caixa('buy', 'BUY STOP', 'acima', n && n.buy) + caixa('sell', 'SELL STOP', 'abaixo', n && n.sell) + '</div>' +
-      '<p class="' + (trocado || velho && !b0 && !a0 ? 'aviso' : 'muted') + '">' + (trocado ? 'A compra (ask) precisa ser maior que a venda (bid).' : b0 || a0 ? 'Usando o preço digitado' : med ? 'Preço ' + med.preco.toFixed(a.digits) + ' às ' + hora(med.t) : 'Sem preço ainda: digite o do MT5') + '</p>';
+      '<p class="' + (P.historico(g).ok === false ? 'aviso' : 'muted') + '">' + esc(P.historico(g).texto) + '</p><p class="' + (trocado || velho && !b0 && !a0 ? 'aviso' : 'muted') + '">' + (trocado ? 'A compra (ask) precisa ser maior que a venda (bid).' : b0 || a0 ? 'Usando o preço digitado' : med ? 'Preço ' + med.preco.toFixed(a.digits) + ' às ' + hora(med.t) : 'Sem preço ainda: digite o do MT5') + '</p>';
   }
 
   function proxima() {

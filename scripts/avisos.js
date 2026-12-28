@@ -72,7 +72,7 @@ function mensagem(g, aviso, med, now, risco = RISCO) {
       'SL ' + d(p.sl) + ' | TP ' + d(p.tp),
       l ? 'LOTE ' + l.lote.toFixed(2) + ' (SL US$ ' + Math.round(l.sl) + ', TP US$ ' + Math.round(l.tp) + '; pior caso com spread US$ ' + Math.round(l.pior) + ')' : 'Lote: veja no site.', noticia,
       ...(g.incerto ? ['ATENÇÃO: o Japão não tem hora exata, pode sair antes ou bem depois.'] : []),
-      ...(p.medido ? [] : ['Sem preço ao vivo agora: distância mínima.'])].join('\n') };
+      ...(p.medido ? [] : ['Sem preço ao vivo agora: distância mínima.']), P.historico(g).texto].join('\n') };
 }
 
 async function envia(m, { fetchFn, topic, tg, log }) {

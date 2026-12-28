@@ -36,6 +36,13 @@ test('lote: o SL custa o risco escolhido em cada ativo', () => {
   assert.strictEqual(P.plano(cad, null, undefined, forte).dist, 12); // spread >= 2 x dist abre as duas ordens sozinho
   assert.deepStrictEqual(f('AUD', null, null, { sl: 50, tp: 100 }), [0.23, 35, 69, 48]);
 });
+test('histórico: payroll tem vantagem possível, FOMC e Canadá não', () => {
+  const h = (moeda, titulo) => P.historico({ moeda, itens: [{ titulo }] }).ok;
+  assert.strictEqual(h('USD', 'Non-Farm Employment Change'), true);
+  assert.strictEqual(h('USD', 'FOMC Meeting Minutes'), false);
+  assert.strictEqual(h('CAD', 'Employment Change'), false);
+  assert.strictEqual(h('AUD', 'Employment Change'), null);
+});
 test('avisos: 15 e 5 min, uma vez só, sem juntar os dois', () => {
   const E = [ev({}), ev({ titulo: 'Unemployment Rate' }), ev({ imp: 'M', moeda: 'USD' })];
   const q = (s, env) => A.devidos(E, T - s, env).map((x) => x.min);

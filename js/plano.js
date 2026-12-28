@@ -46,6 +46,16 @@
     return Math.max(ativo.sn || 0, normal > 0 ? normal : 0) * (forte ? TOP : MED);
   }
 
+  /* O que o histórico de 3,5 anos (scripts/lab29.js, M15, 2023-2026) mostrou para esta notícia. { ok, texto }.
+     Risco de US$ 50 por notícia, TP = 2 × SL, spread normal; o "pior" e o "melhor" são as duas leituras da vela M15. */
+  function historico(g) {
+    const t = ((g && g.itens) || []).map((e) => e.titulo || '').join(' ');
+    if (/Non-Farm/i.test(t) && g.moeda === 'USD') return { ok: true, texto: 'Histórico (38 payrolls): EURUSD, GBPUSD e USDJPY ganharam em média US$ 0 a 13 (pior leitura) ou US$ 17 a 23 (melhor) por notícia; com spread 4× normal cai para -US$ 10 a +US$ 11. Ouro: sem vantagem (-3 a 0). Considere operar no EURUSD.' };
+    if (/FOMC|Federal Funds/i.test(t)) return { ok: false, texto: 'Histórico (25 a 27 casos): sem vantagem, média negativa em todos os ativos. Use risco mínimo ou pule.' };
+    if (g && g.moeda === 'CAD') return { ok: false, texto: 'Histórico (38 casos, dia do emprego): média -US$ 4 a 0 com spread normal e -US$ 24 a -16 com spread 4×. Sem vantagem.' };
+    return { ok: null, texto: 'Esta notícia nunca foi testada no histórico.' };
+  }
+
   /* Distâncias em pips. atr em preço (sem ele, fica o mínimo do ativo e medido = false). */
   function plano(ativo, atr, risco = RISCO, sp = (ativo.sn || 0) * MED) {
     const medido = atr > 0;
@@ -72,6 +82,6 @@
     return { buy: { entra: f(b), sl: f(b - p.sl * u), tp: f(b + p.tp * u) }, sell: { entra: f(s), sl: f(s + p.sl * u), tp: f(s - p.tp * u) } };
   }
 
-  const api = { ATIVOS, RISCO, FALA, grupos, plano, niveis, lote, spreadNoticia };
+  const api = { ATIVOS, RISCO, FALA, grupos, plano, niveis, lote, spreadNoticia, historico };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.PLANO = api;
 })(this);
